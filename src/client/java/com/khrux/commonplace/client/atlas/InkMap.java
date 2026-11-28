@@ -12,13 +12,17 @@ public class InkMap {
 	private static final int SHADOW_REACH = 24;
 	private static final double SUN_SOUTH = 0.3;
 	private static final double SUN_RISE = 0.5;
-	private static final double EDGE_DEPTH = 1.5;
-	private static final double JITTER = 0.9;
+	private static final int SAMPLES = 2;
+	private static final double EDGE_DEPTH = 2.5;
+	private static final double THICK_DEPTH = 4.0;
+	private static final double JITTER = 1.1;
 	private static final int SHORE_REACH = 4;
 	private static final float SATURATION = 0.1F;
-	private static final float WASH = 0.35F;
+	private static final float WASH = 0.12F;
 	private static final int SEPIA_DARK = 0x3F2A1C;
 	private static final int SEPIA_LIGHT = 0xF1E2BE;
+	private static final double HATCH = Math.toRadians(-55.0);
+	private static final double CROSS_HATCH = Math.toRadians(-15.0);
 	private static final byte TOP = 1;
 	private static final byte SIDE = 2;
 	private final InkMap.Survey survey;
@@ -26,6 +30,7 @@ public class InkMap {
 	private final double left;
 	private final double top;
 	private final double scale;
+	private final double outScale;
 	private final int width;
 	private final int height;
 	private final int minX;
@@ -34,40 +39,43 @@ public class InkMap {
 	private final int gridDepth;
 	private final int[] columns;
 	private final byte[] shadows;
+	private final float[] shade;
 	private final byte[] shore;
+	private final int[] roofs;
 	private final byte[] face;
 	private final byte[] material;
 	private final float[] depth;
 	private final float[] sideHeight;
 	private final float[] hitX;
 	private final float[] hitZ;
-	private final int[] columnX;
-	private final int[] columnZ;
+	private final int[] cell;
 
-	private InkMap(final InkMap.Survey survey, final int[] palette, final double left, final double top, final double scale, final int width, final int height) {
+	private InkMap(final InkMap.Survey survey, final int[] palette, final double left, final double top, final double outScale, final int outWidth, final int outHeight) {
 		this.survey = survey;
 		this.palette = palette;
 		this.left = left;
 		this.top = top;
-		this.scale = scale;
-		this.width = width;
-		this.height = height;
+		this.outScale = outScale;
+		this.scale = outScale * SAMPLES;
+		this.width = outWidth * SAMPLES;
+		this.height = outHeight * SAMPLES;
 		this.minX = (int)Math.floor(left) - SHADOW_REACH - 1;
 		this.minZ = (int)Math.floor(top / SIN) - MARGIN_NORTH;
-		this.gridWidth = (int)Math.ceil(left + width / scale) + 2 - this.minX;
-		this.gridDepth = (int)Math.ceil((top + height / scale) / SIN) + MARGIN_SOUTH - this.minZ;
+		this.gridWidth = (int)Math.ceil(left + outWidth / outScale) + 2 - this.minX;
+		this.gridDepth = (int)Math.ceil((top + outHeight / outScale) / SIN) + MARGIN_SOUTH - this.minZ;
 		this.columns = new int[this.gridWidth * this.gridDepth];
 		this.shadows = new byte[this.columns.length];
+		this.shade = new float[this.columns.length];
 		this.shore = new byte[this.columns.length];
-		int pixels = width * height;
+		this.roofs = new int[this.columns.length * 4];
+		int pixels = this.width * this.height;
 		this.face = new byte[pixels];
 		this.material = new byte[pixels];
 		this.depth = new float[pixels];
 		this.sideHeight = new float[pixels];
 		this.hitX = new float[pixels];
 		this.hitZ = new float[pixels];
-		this.columnX = new int[pixels];
-		this.columnZ = new int[pixels];
+		this.cell = new int[pixels];
 	}
 
 	public static void render(
@@ -76,8 +84,10 @@ public class InkMap {
 		InkMap map = new InkMap(survey, palette, left, top, scale, width, height);
 		map.load();
 		map.project();
-		map.draw(ink, out);
-		map.drawCrowns(ink, out);
+		int[] canvas = new int[map.width * map.height];
+		map.draw(ink, canvas);
+		map.drawCrowns(ink, canvas);
+		downsample(canvas, map.width, out, width, height);
 	}
 
 	public static double getV(final double z, final double y) {
@@ -97,6 +107,14 @@ public class InkMap {
 				this.shore[x + z * this.gridWidth] = (byte)this.shoreDistance(x, z);
 			}
 		}
+
+		for (int z = 0; z < this.gridDepth; z++) {
+			for (int x = 0; x < this.gridWidth; x++) {
+				this.shade[x + z * this.gridWidth] = this.softShadow(x, z);
+			}
+		}
+
+		this.findRoofs();
 	}
 
 	private int column(final int x, final int z) {
@@ -129,6 +147,24 @@ public class InkMap {
 		return false;
 	}
 
+	private float softShadow(final int x, final int z) {
+		float total = 0.0F;
+		float weight = 0.0F;
+		for (int dz = -1; dz <= 1; dz++) {
+			for (int dx = -1; dx <= 1; dx++) {
+				if (x + dx < 0 || z + dz < 0 || x + dx >= this.gridWidth || z + dz >= this.gridDepth) {
+					continue;
+				}
+
+				float w = dx == 0 && dz == 0 ? 4.0F : dx == 0 || dz == 0 ? 2.0F : 1.0F;
+				total += this.shadows[x + dx + (z + dz) * this.gridWidth] * w;
+				weight += w;
+			}
+		}
+
+		return weight == 0.0F ? 0.0F : total / weight;
+	}
+
 	private int shoreDistance(final int x, final int z) {
 		int column = this.column(x, z);
 		if (column == MapColumn.UNKNOWN || MapColumn.getMaterial(column) != MapColumn.WATER) {
@@ -151,6 +187,63 @@ public class InkMap {
 		}
 
 		return SHORE_REACH + 1;
+	}
+
+	private void findRoofs() {
+		int[] stack = new int[this.columns.length];
+		boolean[] seen = new boolean[this.columns.length];
+		for (int start = 0; start < this.columns.length; start++) {
+			if (seen[start] || this.columns[start] == MapColumn.UNKNOWN || MapColumn.getMaterial(this.columns[start]) != MapColumn.BUILT) {
+				continue;
+			}
+
+			int y = MapColumn.getTopY(this.columns[start]);
+			int size = 0;
+			int count = 0;
+			stack[size++] = start;
+			seen[start] = true;
+			int x0 = Integer.MAX_VALUE;
+			int z0 = Integer.MAX_VALUE;
+			int x1 = Integer.MIN_VALUE;
+			int z1 = Integer.MIN_VALUE;
+			int[] members = new int[64];
+			while (size > 0) {
+				int i = stack[--size];
+				if (count == members.length) {
+					members = java.util.Arrays.copyOf(members, count * 2);
+				}
+
+				members[count++] = i;
+				int x = i % this.gridWidth;
+				int z = i / this.gridWidth;
+				x0 = Math.min(x0, x);
+				z0 = Math.min(z0, z);
+				x1 = Math.max(x1, x);
+				z1 = Math.max(z1, z);
+				for (int[] offset : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+					int nx = x + offset[0];
+					int nz = z + offset[1];
+					if (nx < 0 || nz < 0 || nx >= this.gridWidth || nz >= this.gridDepth) {
+						continue;
+					}
+
+					int n = nx + nz * this.gridWidth;
+					int other = this.columns[n];
+					if (!seen[n] && other != MapColumn.UNKNOWN && MapColumn.getMaterial(other) == MapColumn.BUILT && Math.abs(MapColumn.getTopY(other) - y) <= 1) {
+						seen[n] = true;
+						stack[size++] = n;
+					}
+				}
+			}
+
+			for (int m = 0; m < count; m++) {
+				int i = members[m];
+				this.roofs[i * 4] = x0;
+				this.roofs[i * 4 + 1] = z0;
+				this.roofs[i * 4 + 2] = x1;
+				this.roofs[i * 4 + 3] = z1;
+			}
+		}
 	}
 
 	private double row(final double z, final double y) {
@@ -214,33 +307,38 @@ public class InkMap {
 			this.sideHeight[i] = side;
 			this.hitX[i] = (float)(this.left + (px + 0.5) / this.scale);
 			this.hitZ[i] = (float)hz;
-			this.columnX[i] = x;
-			this.columnZ[i] = z;
+			this.cell[i] = x + z * this.gridWidth;
 		}
 	}
 
-	private void draw(final InkMap.Ink ink, final int[] out) {
-		for (int py = 0; py < this.height; py++) {
-			for (int px = 0; px < this.width; px++) {
-				int i = px + py * this.width;
+	private void draw(final InkMap.Ink ink, final int[] canvas) {
+		for (int sy = 0; sy < this.height; sy++) {
+			for (int sx = 0; sx < this.width; sx++) {
+				int i = sx + sy * this.width;
 				if (this.face[i] == 0) {
-					out[i] = 0;
 					continue;
 				}
 
-				float amount = Math.min(1.0F, Math.max(this.outline(px, py), this.texture(px, py, i)));
-				int column = this.columns[this.columnX[i] + this.columnZ[i] * this.gridWidth];
-				int tint = this.palette[MapColumn.getGroundColor(column)];
-				out[i] = this.compose(ink.getColor(this.minX + this.columnX[i], this.minZ + this.columnZ[i]), tint, amount);
+				double x = (sx + 0.5) / SAMPLES;
+				double y = (sy + 0.5) / SAMPLES;
+				float amount = (float)Math.min(1.0, Math.max(this.outline(sx, sy), this.texture(x, y, i)) * grain(x, y));
+				int c = this.cell[i];
+				int column = this.columns[c];
+				float wash = this.material[i] == MapColumn.WATER ? WASH + 0.08F : WASH;
+				canvas[i] = compose(ink.getColor(this.minX + c % this.gridWidth, this.minZ + c / this.gridWidth), this.palette[MapColumn.getGroundColor(column)], amount, wash);
 			}
 		}
 	}
 
-	private int compose(final int ink, final int tint, final float amount) {
+	private static double grain(final double x, final double y) {
+		return 0.7 + 0.2 * smooth(x * 0.8, y * 0.8, 61) + 0.1 * hash((int)Math.floor(x * 2.0), (int)Math.floor(y * 2.0), 67);
+	}
+
+	private static int compose(final int ink, final int tint, final float amount, final float washAmount) {
 		int line = lerp(ink, tint, SATURATION);
 		float luminance = ((tint >> 16 & 255) * 0.299F + (tint >> 8 & 255) * 0.587F + (tint & 255) * 0.114F) / 255.0F;
 		int wash = lerp(lerp(SEPIA_DARK, SEPIA_LIGHT, 0.35F + 0.65F * luminance), tint, SATURATION);
-		float alpha = amount + WASH * (1.0F - amount);
+		float alpha = amount + washAmount * (1.0F - amount);
 		int color = lerp(wash, line, amount / alpha);
 		return Math.round(alpha * 255.0F) << 24 | color;
 	}
@@ -252,25 +350,35 @@ public class InkMap {
 		return r << 16 | g << 8 | b;
 	}
 
-	private int jittered(final int px, final int py) {
-		double jx = (smooth(px * 0.12, py * 0.12, 11) - 0.5) * 2.0 * JITTER;
-		double jy = (smooth(px * 0.12, py * 0.12, 23) - 0.5) * 2.0 * JITTER;
-		int x = Math.max(0, Math.min(this.width - 1, (int)Math.round(px + jx)));
-		int y = Math.max(0, Math.min(this.height - 1, (int)Math.round(py + jy)));
-		return x + y * this.width;
+	private int jittered(final int sx, final int sy) {
+		double x = sx / (double)SAMPLES;
+		double y = sy / (double)SAMPLES;
+		double jx = (smooth(x * 0.09, y * 0.09, 11) - 0.5) * 2.0 * JITTER * SAMPLES;
+		double jy = (smooth(x * 0.09, y * 0.09, 23) - 0.5) * 2.0 * JITTER * SAMPLES;
+		int px = Math.max(0, Math.min(this.width - 1, (int)Math.round(sx + jx)));
+		int py = Math.max(0, Math.min(this.height - 1, (int)Math.round(sy + jy)));
+		return px + py * this.width;
 	}
 
-	private float outline(final int px, final int py) {
-		int i = this.jittered(px, py);
+	private float outline(final int sx, final int sy) {
+		int i = this.jittered(sx, sy);
 		int x = i % this.width;
 		int y = i / this.width;
 		float line = 0.0F;
-		if (x + 1 < this.width) {
-			line = Math.max(line, this.edge(i, i + 1));
-		}
+		for (int[] offset : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {2, 0}, {0, 2}, {-2, 0}, {0, -2}}) {
+			int nx = x + offset[0];
+			int ny = y + offset[1];
+			if (nx < 0 || ny < 0 || nx >= this.width || ny >= this.height) {
+				continue;
+			}
 
-		if (y + 1 < this.height) {
-			line = Math.max(line, this.edge(i, i + this.width));
+			boolean far = Math.abs(offset[0]) + Math.abs(offset[1]) > 1;
+			float edge = this.edge(i, nx + ny * this.width);
+			if (far && Math.abs(this.depth[i] - this.depth[nx + ny * this.width]) < THICK_DEPTH) {
+				continue;
+			}
+
+			line = Math.max(line, edge);
 		}
 
 		return line;
@@ -285,15 +393,19 @@ public class InkMap {
 			return 1.0F;
 		}
 
-		boolean sameColumn = this.columnX[a] == this.columnX[b] && this.columnZ[a] == this.columnZ[b];
-		if (this.face[a] != this.face[b] && Math.max(this.sideHeight[a], this.sideHeight[b]) >= 2.0F && sameColumn) {
-			return 0.9F;
+		boolean sameColumn = this.cell[a] == this.cell[b];
+		if (this.face[a] != this.face[b] && sameColumn) {
+			float side = Math.max(this.sideHeight[a], this.sideHeight[b]);
+			if (side >= 2.0F) {
+				return 0.9F;
+			}
+
 		}
 
 		int ma = this.material[a];
 		int mb = this.material[b];
 		if (ma != mb && (ma == MapColumn.WATER || mb == MapColumn.WATER || ma == MapColumn.LAVA || mb == MapColumn.LAVA)) {
-			return 1.0F;
+			return 0.9F;
 		}
 
 		if (ma != mb && (ma == MapColumn.BUILT || mb == MapColumn.BUILT)) {
@@ -301,77 +413,112 @@ public class InkMap {
 		}
 
 		if (ma != mb && (ma == MapColumn.PATH || mb == MapColumn.PATH)) {
-			return hash(this.columnX[a] + this.columnZ[a] * 7, a / this.width, 5) < 0.6F ? 0.55F : 0.0F;
+			return hash(this.cell[a], 0, 5) < 0.55F ? 0.45F : 0.0F;
 		}
 
 		if (ma == MapColumn.WATER && mb == MapColumn.WATER) {
-			int sa = this.shore[this.columnX[a] + this.columnZ[a] * this.gridWidth];
-			int sb = this.shore[this.columnX[b] + this.columnZ[b] * this.gridWidth];
+			int sa = this.shore[this.cell[a]];
+			int sb = this.shore[this.cell[b]];
 			if (sa != sb && Math.min(sa, sb) == 2) {
-				return 0.6F;
+				return 0.45F;
 			}
 		}
 
 		return 0.0F;
 	}
 
-	private float texture(final int px, final int py, final int i) {
-		boolean shadow = this.shadows[this.columnX[i] + this.columnZ[i] * this.gridWidth] != 0;
-		float hatch = 0.0F;
-		if (shadow && ((px + py) % 4 == 0 || Math.floorMod(px - py, 4) == 0)) {
-			hatch = 0.35F;
+	private double texture(final double x, final double y, final int i) {
+		float shadow = this.shade[this.cell[i]];
+		double hatch = 0.0;
+		if (shadow > 0.1F) {
+			hatch = strokes(x, y, HATCH, 2.4, 1, Math.min(1.0, shadow * 1.3)) * 0.75;
+			if (shadow > 0.6F) {
+				hatch = Math.max(hatch, strokes(x, y, CROSS_HATCH, 3.0, 2, (shadow - 0.6) * 2.5) * 0.55);
+			}
 		}
 
 		if (this.face[i] == SIDE) {
-			if (this.sideHeight[i] < 2.0F) {
+			if (this.sideHeight[i] < 2.0F && this.material[i] != MapColumn.BUILT) {
 				return hatch;
 			}
 
-			boolean stroke = px % 4 == 0 && smooth(px * 0.5, py / 5.0, 3) > 0.35;
-			return Math.max(hatch, stroke ? 0.5F : 0.05F);
+			if (this.material[i] == MapColumn.BUILT) {
+				double plank = Math.abs(fract(this.hitX[i] * 2.0) - 0.5) > 0.5 - 0.35 / this.outScale ? 0.6 : 0.0;
+				return Math.max(hatch, Math.max(plank, strokes(x, y, Math.PI / 2.0, 2.2, 3, 0.35) * 0.4));
+			}
+
+			return Math.max(hatch, strokes(x, y, Math.PI / 2.0, 2.0, 3, 0.85) * 0.6);
 		}
 
-		return Math.max(hatch, Math.max(shadow ? 0.03F : 0.0F, this.surfaceTexture(px, py, i)));
+		return Math.max(hatch, this.surfaceTexture(x, y, i));
 	}
 
-	private float surfaceTexture(final int px, final int py, final int i) {
+	private double surfaceTexture(final double x, final double y, final int i) {
 		double wx = this.hitX[i];
 		double wz = this.hitZ[i];
 		return switch (this.material[i]) {
 			case MapColumn.WATER -> {
-				int spacing = MapColumn.getWaterDepth(this.columns[this.columnX[i] + this.columnZ[i] * this.gridWidth]) > 6 ? 4 : 5;
-				boolean ripple = py % spacing == 0 && smooth(px / 9.0, py / (double)spacing, 7) > 0.6;
-				yield ripple ? 0.6F : 0.05F;
+				int distance = this.shore[this.cell[i]];
+				double near = distance <= 1 ? 1.0 : distance == 2 ? 0.6 : distance == 3 ? 0.3 : 0.0;
+				yield strokes(x, y, 0.0, 2.0, 7, 0.55 + 0.4 * near) * 0.7;
 			}
-			case MapColumn.SAND -> hash(px, py, 1) < 0.1F ? 0.75F : 0.0F;
-			case MapColumn.GRAVEL -> hash(px, py, 2) < 0.18F ? 0.7F : 0.0F;
-			case MapColumn.DIRT -> hash(px, py, 3) < 0.05F ? 0.7F : 0.0F;
-			case MapColumn.PATH -> hash(px, py, 4) < 0.08F ? 0.6F : 0.0F;
-			case MapColumn.GRASS -> tuft(px, py) ? 0.65F : 0.0F;
-			case MapColumn.STONE -> Math.abs(smooth(wx * 0.9, wz * 0.9, 5) - 0.5) < 0.35 / this.scale ? 0.7F : 0.0F;
-			case MapColumn.LEAVES -> this.crown(wx, wz) ? 0.9F : 0.0F;
-			case MapColumn.CROPS -> Math.abs(fract(wz * 2.0) - 0.5) < 0.5 / this.scale ? 0.6F : 0.0F;
-			case MapColumn.BUILT -> (px + py) % 3 == 0 ? 0.35F : 0.0F;
-			case MapColumn.LAVA -> (px + py) % 3 == 0 || Math.floorMod(px - py, 3) == 0 ? 0.9F : 0.3F;
-			case MapColumn.ICE -> Math.floorMod(px - py, 9) == 0 && smooth(px / 5.0, py / 5.0, 9) > 0.6 ? 0.5F : 0.0F;
-			default -> 0.0F;
+			case MapColumn.SAND -> dot(x, y, 0.07, 1);
+			case MapColumn.GRAVEL -> dot(x, y, 0.16, 2);
+			case MapColumn.DIRT -> Math.max(dot(x, y, 0.05, 3), strokes(x, y, 0.3, 3.0, 13, 0.08) * 0.4);
+			case MapColumn.PATH -> dot(x, y, 0.13, 4);
+			case MapColumn.GRASS -> tuft(x, y);
+			case MapColumn.STONE -> Math.max(Math.abs(smooth(wx * 0.9, wz * 0.9, 5) - 0.5) < 0.3 / this.outScale ? 0.6 : 0.0, dot(x, y, 0.03, 8));
+			case MapColumn.LEAVES -> this.curl(wx, wz) ? 0.8 : 0.0;
+			case MapColumn.CROPS -> Math.abs(fract(wz * 2.0) - 0.5) > 0.5 - 0.4 / this.outScale ? 0.55 : 0.0;
+			case MapColumn.BUILT -> this.roof(x, y, i);
+			case MapColumn.LAVA -> Math.max(strokes(x, y, HATCH, 1.6, 9, 1.0), strokes(x, y, CROSS_HATCH, 1.8, 10, 1.0)) * 0.9;
+			case MapColumn.ICE -> strokes(x, y, Math.toRadians(-20.0), 6.0, 11, 0.3) * 0.4;
+			default -> 0.0;
 		};
 	}
 
-	private void drawCrowns(final InkMap.Ink ink, final int[] out) {
-		int cell = Math.max(3, (int)Math.ceil(7.0 / this.scale));
-		double radius = Math.max(1.5 * this.scale, 3.2);
-		int firstX = (int)Math.floor(this.left) - this.minX;
-		int lastX = (int)Math.ceil(this.left + this.width / this.scale) - this.minX;
-		for (int cz = Math.floorDiv(0, cell); cz * cell < this.gridDepth; cz++) {
-			for (int cx = Math.floorDiv(firstX + this.minX, cell); cx * cell - this.minX <= lastX; cx++) {
+	private double roof(final double x, final double y, final int i) {
+		int c = this.cell[i];
+		double x0 = this.minX + this.roofs[c * 4];
+		double z0 = this.minZ + this.roofs[c * 4 + 1];
+		double x1 = this.minX + this.roofs[c * 4 + 2] + 1;
+		double z1 = this.minZ + this.roofs[c * 4 + 3] + 1;
+		double wx = this.hitX[i];
+		double wz = this.hitZ[i];
+		double west = wx - x0;
+		double east = x1 - wx;
+		double north = wz - z0;
+		double south = z1 - wz;
+		double[] sides = {west, east, north, south};
+		java.util.Arrays.sort(sides);
+		double width = 0.45 / this.outScale;
+		if (sides[1] - sides[0] < width * 1.5) {
+			return 0.75;
+		}
+
+		double spacing = Math.max(0.5, 3.0 / this.outScale);
+		if (fract(sides[0] / spacing) < width / spacing * 1.2) {
+			return 0.4;
+		}
+
+		boolean lit = sides[0] == west || sides[0] == north;
+		return lit ? 0.0 : strokes(x, y, HATCH, 2.0, 15, 0.7) * 0.5;
+	}
+
+	private void drawCrowns(final InkMap.Ink ink, final int[] canvas) {
+		int size = Math.max(3, (int)Math.ceil(7.0 / this.outScale));
+		double radius = Math.max(2.0 * this.outScale, 3.8) * SAMPLES;
+		int firstX = (int)Math.floor(this.left);
+		int lastX = (int)Math.ceil(this.left + this.width / this.scale);
+		for (int cz = 0; cz * size < this.gridDepth; cz++) {
+			for (int cx = Math.floorDiv(firstX, size); cx * size <= lastX; cx++) {
 				int bestX = 0;
 				int bestZ = 0;
 				int best = 0;
-				for (int dz = 0; dz < cell; dz++) {
-					for (int dx = 0; dx < cell; dx++) {
-						int x = cx * cell + dx - this.minX;
-						int z = cz * cell + dz;
+				for (int dz = 0; dz < size; dz++) {
+					for (int dx = 0; dx < size; dx++) {
+						int x = cx * size + dx - this.minX;
+						int z = cz * size + dz;
 						int column = this.column(x, z);
 						int canopy = column == MapColumn.UNKNOWN ? 0 : MapColumn.getCanopy(column);
 						if (canopy > best) {
@@ -385,57 +532,80 @@ public class InkMap {
 				if (best > 0) {
 					int column = this.column(bestX, bestZ);
 					double ground = surface(column);
-					double crownY = ground + Math.max(1.0, best - 1.5);
 					double sx = (this.minX + bestX + 0.5 - this.left) * this.scale;
-					double sy = this.row(this.minZ + bestZ + 0.5, crownY);
+					double sy = this.row(this.minZ + bestZ + 0.5, ground + Math.max(1.0, best - 1.5));
 					double trunk = this.row(this.minZ + bestZ + 0.5, ground);
 					int color = ink.getColor(this.minX + bestX, this.minZ + bestZ);
 					int tint = this.palette[MapColumn.getCanopyColor(column)];
-					this.drawCrown(out, color, tint, sx, sy, trunk, radius * (0.85 + 0.3 * hash(bestX, bestZ, 43)), this.minX + bestX, bestZ);
+					this.drawCrown(canvas, color, tint, sx, sy, trunk, radius * (0.85 + 0.3 * hash(bestX, bestZ, 43)), this.minX + bestX, bestZ);
 				}
 			}
 		}
 	}
 
-	private void drawCrown(final int[] out, final int color, final int tint, final double sx, final double sy, final double trunk, final double radius, final int seedX, final int seedZ) {
+	private void drawCrown(final int[] canvas, final int color, final int tint, final double cx, final double cy, final double trunk, final double radius, final int seedX, final int seedZ) {
 		double phase = hash(seedX, seedZ, 47) * Math.PI * 2.0;
-		int x0 = (int)Math.floor(sx - radius * 1.3);
-		int x1 = (int)Math.ceil(sx + radius * 1.3);
-		int y0 = (int)Math.floor(sy - radius * 1.3);
-		int y1 = (int)Math.ceil(Math.max(sy + radius * 1.3, trunk));
-		for (int py = Math.max(0, y0); py <= Math.min(this.height - 1, y1); py++) {
-			for (int px = Math.max(0, x0); px <= Math.min(this.width - 1, x1); px++) {
-				double dx = px + 0.5 - sx;
-				double dy = (py + 0.5 - sy) / 0.9;
+		double outline = 0.9 * SAMPLES;
+		int x0 = (int)Math.floor(cx - radius * 1.3);
+		int x1 = (int)Math.ceil(cx + radius * 1.3);
+		int y0 = (int)Math.floor(cy - radius * 1.3);
+		int y1 = (int)Math.ceil(Math.max(cy + radius * 1.3, trunk));
+		for (int sy = Math.max(0, y0); sy <= Math.min(this.height - 1, y1); sy++) {
+			for (int sx = Math.max(0, x0); sx <= Math.min(this.width - 1, x1); sx++) {
+				double dx = sx + 0.5 - cx;
+				double dy = (sy + 0.5 - cy) / 0.9;
 				double distance = Math.sqrt(dx * dx + dy * dy);
 				double angle = Math.atan2(dy, dx);
-				double edge = radius * (1.0 + 0.1 * Math.sin(angle * 6.0 + phase) + 0.05 * Math.sin(angle * 11.0 + phase * 2.0));
-				int i = px + py * this.width;
+				double edge = radius * (0.84 + 0.2 * Math.sqrt(Math.abs(Math.sin(angle * 3.5 + phase))) + 0.03 * Math.sin(angle * 11.0 + phase * 2.0));
+				double x = (sx + 0.5) / SAMPLES;
+				double y = (sy + 0.5) / SAMPLES;
+				int i = sx + sy * this.width;
 				if (distance <= edge) {
-					float amount = 0.0F;
-					if (distance > edge - 1.0) {
-						amount = 1.0F;
-					} else if (dx + dy * 0.6 > radius * 0.25 && (px + py) % 3 == 0) {
-						amount = 0.6F;
+					double amount;
+					if (distance > edge - outline) {
+						amount = 1.0;
+					} else {
+						double lower = (dx * 0.55 + dy * 0.85) / radius;
+						double shading = lower > 0.25 ? strokes(x, y, HATCH, 2.2, 5, Math.min(1.0, (lower - 0.25) * 1.6)) * 0.65 : 0.0;
+						amount = Math.max(shading, this.crownCurl(dx / radius, dy / radius, seedX, seedZ) ? 0.75 : 0.0);
 					}
 
-					out[i] = this.compose(color, tint, amount);
-				} else if (Math.abs(dx) < 0.6 && py + 0.5 > sy && py + 0.5 < trunk && this.scale >= 3.0) {
-					out[i] = this.compose(color, tint, 0.85F);
+					canvas[i] = compose(color, tint, (float)Math.min(1.0, amount * grain(x, y)), WASH + 0.05F);
+				} else if (this.outScale >= 3.0 && Math.abs(dx) < 0.7 * SAMPLES && sy + 0.5 > cy && sy + 0.5 < trunk) {
+					canvas[i] = compose(color, tint, (float)(0.85 * grain(x, y)), WASH);
 				}
 			}
 		}
 	}
 
-	private boolean crown(final double wx, final double wz) {
-		double cell = 1.3;
-		int cx = (int)Math.floor(wx / cell);
-		int cz = (int)Math.floor(wz / cell);
-		double width = 0.7 / this.scale;
+	private boolean crownCurl(final double lx, final double ly, final int seedX, final int seedZ) {
+		double size = 0.45;
+		int cx = (int)Math.floor(lx / size);
+		int cy = (int)Math.floor(ly / size);
+		for (int dy = -1; dy <= 1; dy++) {
+			for (int dx = -1; dx <= 1; dx++) {
+				int salt = seedX * 7 + seedZ * 13;
+				double fx = (cx + dx + 0.25 + 0.5 * hash(cx + dx + salt, cy + dy, 13)) * size;
+				double fy = (cy + dy + 0.25 + 0.5 * hash(cx + dx + salt, cy + dy, 17)) * size;
+				double distance = Math.sqrt((lx - fx) * (lx - fx) + (ly - fy) * (ly - fy));
+				if (ly > fy && fy > -0.6 && Math.abs(distance - 0.17) < 0.03 + 0.2 / (this.outScale * 4.0) && hash(cx + dx + salt, cy + dy, 19) < 0.6) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	private boolean curl(final double wx, final double wz) {
+		double size = 1.3;
+		int cx = (int)Math.floor(wx / size);
+		int cz = (int)Math.floor(wz / size);
+		double width = 0.5 / this.outScale;
 		for (int dz = -1; dz <= 1; dz++) {
 			for (int dx = -1; dx <= 1; dx++) {
-				double fx = (cx + dx + 0.2 + 0.6 * hash(cx + dx, cz + dz, 13)) * cell;
-				double fz = (cz + dz + 0.2 + 0.6 * hash(cx + dx, cz + dz, 17)) * cell;
+				double fx = (cx + dx + 0.2 + 0.6 * hash(cx + dx, cz + dz, 13)) * size;
+				double fz = (cz + dz + 0.2 + 0.6 * hash(cx + dx, cz + dz, 17)) * size;
 				double distance = Math.sqrt((wx - fx) * (wx - fx) + (wz - fz) * (wz - fz));
 				if (wz > fz && Math.abs(distance - 0.5) < width) {
 					return true;
@@ -446,16 +616,107 @@ public class InkMap {
 		return false;
 	}
 
-	private static boolean tuft(final int px, final int py) {
-		int cx = Math.floorDiv(px, 7);
-		int cy = Math.floorDiv(py, 6);
-		if (hash(cx, cy, 31) > 0.3F) {
-			return false;
+	private static double strokes(final double x, final double y, final double angle, final double spacing, final int seed, final double density) {
+		double ca = Math.cos(angle);
+		double sa = Math.sin(angle);
+		double u = x * ca + y * sa;
+		double v = -x * sa + y * ca;
+		v += (smooth(u * 0.04, v * 0.04, seed) - 0.5) * spacing * 0.8;
+		int k = (int)Math.floor(v / spacing);
+		double offset = (hash(k, 0, seed) - 0.5) * spacing * 0.35;
+		double distance = Math.abs(v - (k + 0.5) * spacing - offset);
+		double coverage = Math.min(1.0, 1.05 - distance);
+		if (coverage <= 0.0) {
+			return 0.0;
 		}
 
-		int x = cx * 7 + 1 + (int)(hash(cx, cy, 37) * 5.0F);
-		int y = cy * 6 + 1 + (int)(hash(cx, cy, 41) * 4.0F);
-		return py == y && px == x || py == y - 1 && Math.abs(px - x) == 1;
+		double length = spacing * 5.0 + hash(k, 1, seed) * spacing * 4.0;
+		double t = (u + hash(k, 2, seed) * length) / length;
+		int segment = (int)Math.floor(t);
+		t -= segment;
+		if (hash(k * 31 + segment, 3, seed) > density || t > 0.88) {
+			return 0.0;
+		}
+
+		double taper = Math.min(1.0, Math.min(t / 0.2, (0.88 - t) / 0.2));
+		return coverage * taper * (0.65 + 0.35 * hash(k * 31 + segment, 4, seed));
+	}
+
+	private static double dot(final double x, final double y, final double chance, final int seed) {
+		return hash((int)Math.floor(x), (int)Math.floor(y), seed + 100) < chance ? 0.7 : 0.0;
+	}
+
+	private static double tuft(final double x, final double y) {
+		double cellWidth = 13.0;
+		double cellHeight = 10.0;
+		int cx = (int)Math.floor(x / cellWidth);
+		int cy = (int)Math.floor(y / cellHeight);
+		double best = 0.0;
+		for (int dy = -1; dy <= 1; dy++) {
+			for (int dx = -1; dx <= 1; dx++) {
+				int gx = cx + dx;
+				int gy = cy + dy;
+				double clump = smooth(gx * 0.35, gy * 0.35, 71);
+				if (hash(gx, gy, 73) > 0.03 + 0.5 * clump * clump * clump) {
+					continue;
+				}
+
+				double bx = (gx + 0.15 + 0.7 * hash(gx, gy, 79)) * cellWidth;
+				double by = (gy + 0.2 + 0.7 * hash(gx, gy, 83)) * cellHeight;
+				double size = 3.0 + 2.5 * hash(gx, gy, 89);
+				int blades = 3 + (int)(hash(gx, gy, 97) * 3.0);
+				for (int b = 0; b < blades; b++) {
+					double spread = b / (double)(blades - 1) - 0.5;
+					double a = spread * 0.5 + (hash(gx * 5 + b, gy, 101) - 0.5) * 0.25;
+					double baseX = bx + spread * size * 0.6;
+					double tall = size * (0.6 + 0.5 * hash(gx, gy * 3 + b, 103)) * (1.0 - Math.abs(spread) * 0.6);
+					double tx = baseX + Math.sin(a) * tall;
+					double ty = by - Math.cos(a) * tall;
+					double distance = segmentDistance(x, y, baseX, by, tx, ty);
+					best = Math.max(best, Math.min(1.0, 0.95 - distance) * 0.75);
+				}
+			}
+		}
+
+		return best;
+	}
+
+	private static double segmentDistance(final double x, final double y, final double ax, final double ay, final double bx, final double by) {
+		double dx = bx - ax;
+		double dy = by - ay;
+		double t = Math.max(0.0, Math.min(1.0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+		double ex = ax + dx * t - x;
+		double ey = ay + dy * t - y;
+		return Math.sqrt(ex * ex + ey * ey);
+	}
+
+	private static void downsample(final int[] canvas, final int canvasWidth, final int[] out, final int width, final int height) {
+		for (int y = 0; y < height; y++) {
+			for (int x = 0; x < width; x++) {
+				float alpha = 0.0F;
+				float r = 0.0F;
+				float g = 0.0F;
+				float b = 0.0F;
+				for (int sy = 0; sy < SAMPLES; sy++) {
+					for (int sx = 0; sx < SAMPLES; sx++) {
+						int c = canvas[x * SAMPLES + sx + (y * SAMPLES + sy) * canvasWidth];
+						float a = (c >>> 24) / 255.0F;
+						alpha += a;
+						r += (c >> 16 & 255) * a;
+						g += (c >> 8 & 255) * a;
+						b += (c & 255) * a;
+					}
+				}
+
+				if (alpha <= 0.0F) {
+					out[x + y * width] = 0;
+					continue;
+				}
+
+				int color = Math.round(r / alpha) << 16 | Math.round(g / alpha) << 8 | Math.round(b / alpha);
+				out[x + y * width] = Math.round(alpha / (SAMPLES * SAMPLES) * 255.0F) << 24 | color;
+			}
+		}
 	}
 
 	private static double fract(final double value) {
