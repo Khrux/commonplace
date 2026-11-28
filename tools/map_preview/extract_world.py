@@ -3,7 +3,8 @@
 usage: extract_world.py <region dir> <out.bin> <minX> <minZ> <width> <depth>
 
 out.bin: big-endian int minX, minZ, width, depth, then per column (z-major) an int packed like
-MapColumn: (ground y - MIN_Y) << 8 | extra << 4 | material, extra = water depth on water, else canopy height above ground (0 = no tree).
+MapColumn: canopy colour << 23 | ground colour << 17 | (ground y - MIN_Y) << 8 | extra << 4 | material (colours are
+vanilla MapColor ids, guessed from block names here), extra = water depth on water, else canopy height above ground (0 = no tree).
 """
 import re
 import struct
@@ -18,6 +19,32 @@ M = {name: i for i, name in enumerate(MATERIALS)}
 PLANT = re.compile(r"(short_grass|tall_grass|fern|large_fern|dead_bush|flower|dandelion|poppy|orchid|allium|azure_bluet|tulip|daisy|cornflower|lily_of_the_valley|sunflower|lilac|rose_bush|peony|sapling|mushroom|sweet_berry|torch|bush|leaf_litter|wildflowers|firefly|cactus_flower|pitcher|seagrass|kelp|lily_pad|vine|sugar_cane|snow$|carpet|button|pressure_plate|rail|sign|banner|lantern|bamboo$|azalea$|dripleaf|glow_lichen|moss_carpet|pink_petals|cocoa|hanging_roots|hanging_moss|eyeblossom)")
 
 TREE = re.compile(r"(_leaves|_log|_wood|(?<!melon)(?<!pumpkin)_stem|mangrove_roots|mushroom_block|creaking_heart)$")
+
+
+DYES = ["white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"]
+
+
+def map_color(name):
+    n = name.removeprefix("minecraft:")
+    for i, dye in enumerate(DYES):
+        if n.startswith(dye + "_") and not (dye in ("gray", "blue") and n.startswith("light_")):
+            if "terracotta" in n:
+                return 36 + i
+            return 8 if dye == "white" else 15 + i - 1
+    table = [
+        ("cherry_leaves", 20), ("pale_oak_leaves", 22), ("azalea", 7), ("_leaves", 7), ("pale_moss", 22),
+        ("grass_block", 1), ("moss", 7), ("red_sand", 15), ("sand", 2), ("water", 12), ("ice", 5), ("snow", 8),
+        ("powder_snow", 8), ("lava", 4), ("deepslate", 59), ("podzol", 34), ("mycelium", 24), ("mud", 45),
+        ("clay", 9), ("dirt", 10), ("farmland", 10), ("terracotta", 37), ("spruce", 34), ("birch", 2),
+        ("dark_oak", 26), ("jungle", 10), ("acacia", 15), ("mangrove", 28), ("cherry", 36), ("pale_oak", 3),
+        ("bamboo", 18), ("crimson", 53), ("warped", 56), ("_log", 13), ("_planks", 13), ("_wood", 13),
+        ("wheat", 7), ("carrots", 7), ("potatoes", 7), ("beetroots", 7), ("hay", 18), ("_wool", 3),
+        ("calcite", 36), ("tuff", 43), ("granite", 10), ("diorite", 14), ("netherrack", 35), ("quartz", 14),
+    ]
+    for key, color in table:
+        if key in n:
+            return color
+    return 11
 
 
 def classify(name):
@@ -184,9 +211,11 @@ def main():
                         y = surface[lz * 16 + lx] + MIN_Y - 1
                         name = block(secs, lx, y, lz)
                         canopy_top = None
+                        canopy_color = 0
                         while y > MIN_Y and (name.endswith("air") or PLANT.search(name) or TREE.search(name)):
                             if canopy_top is None and TREE.search(name):
                                 canopy_top = y
+                                canopy_color = map_color(name)
                             y -= 1
                             name = block(secs, lx, y, lz)
                         if y <= MIN_Y:
@@ -199,7 +228,7 @@ def main():
                             extra = max(1, min(15, canopy_top - y))
                         if mat == M["grass"] and "snow" in block(secs, lx, y + 1, lz):
                             mat = M["snow"]
-                        grid[(wz - min_z) * width + (wx - min_x)] = ((y - MIN_Y) << 8) | (extra << 4) | mat
+                        grid[(wz - min_z) * width + (wx - min_x)] = (canopy_color << 23) | (map_color(name) << 17) | ((y - MIN_Y) << 8) | (extra << 4) | mat
     with open(out, "wb") as f:
         f.write(struct.pack(">4i", min_x, min_z, width, depth))
         f.write(struct.pack(">%di" % len(grid), *grid))

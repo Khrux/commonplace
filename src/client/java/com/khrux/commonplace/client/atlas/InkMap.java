@@ -15,9 +15,14 @@ public class InkMap {
 	private static final double EDGE_DEPTH = 1.5;
 	private static final double JITTER = 0.9;
 	private static final int SHORE_REACH = 4;
+	private static final float SATURATION = 0.1F;
+	private static final float WASH = 0.35F;
+	private static final int SEPIA_DARK = 0x3F2A1C;
+	private static final int SEPIA_LIGHT = 0xF1E2BE;
 	private static final byte TOP = 1;
 	private static final byte SIDE = 2;
 	private final InkMap.Survey survey;
+	private final int[] palette;
 	private final double left;
 	private final double top;
 	private final double scale;
@@ -39,8 +44,9 @@ public class InkMap {
 	private final int[] columnX;
 	private final int[] columnZ;
 
-	private InkMap(final InkMap.Survey survey, final double left, final double top, final double scale, final int width, final int height) {
+	private InkMap(final InkMap.Survey survey, final int[] palette, final double left, final double top, final double scale, final int width, final int height) {
 		this.survey = survey;
+		this.palette = palette;
 		this.left = left;
 		this.top = top;
 		this.scale = scale;
@@ -65,9 +71,9 @@ public class InkMap {
 	}
 
 	public static void render(
-		final InkMap.Survey survey, final InkMap.Ink ink, final double left, final double top, final double scale, final int width, final int height, final int[] out
+		final InkMap.Survey survey, final InkMap.Ink ink, final int[] palette, final double left, final double top, final double scale, final int width, final int height, final int[] out
 	) {
-		InkMap map = new InkMap(survey, left, top, scale, width, height);
+		InkMap map = new InkMap(survey, palette, left, top, scale, width, height);
 		map.load();
 		map.project();
 		map.draw(ink, out);
@@ -162,7 +168,7 @@ public class InkMap {
 
 				double surface = surface(column);
 				int south = this.column(x, z + 1);
-				double southSurface = south == MapColumn.UNKNOWN ? surface : Math.min(surface, surface(south));
+				double southSurface = Math.min(surface, south == MapColumn.UNKNOWN ? this.lowestNeighbour(x, z) : surface(south));
 				int worldZ = this.minZ + z;
 				this.fill(px, x, z, column, TOP, this.row(worldZ, surface), this.row(worldZ + 1, surface), 0.0F);
 				if (southSurface < surface) {
@@ -170,6 +176,18 @@ public class InkMap {
 				}
 			}
 		}
+	}
+
+	private double lowestNeighbour(final int x, final int z) {
+		double lowest = Double.MAX_VALUE;
+		for (int[] offset : new int[][]{{-1, 0}, {1, 0}, {0, -1}}) {
+			int column = this.column(x + offset[0], z + offset[1]);
+			if (column != MapColumn.UNKNOWN) {
+				lowest = Math.min(lowest, surface(column));
+			}
+		}
+
+		return lowest;
 	}
 
 	private void fill(final int px, final int x, final int z, final int column, final byte kind, final double from, final double to, final float side) {
@@ -210,12 +228,28 @@ public class InkMap {
 					continue;
 				}
 
-				float amount = Math.max(this.outline(px, py), this.texture(px, py, i));
-				int alpha = Math.round(Math.min(1.0F, amount) * 255.0F);
-				int color = ink.getColor(this.minX + this.columnX[i], this.minZ + this.columnZ[i]);
-				out[i] = alpha << 24 | color & 0xFFFFFF;
+				float amount = Math.min(1.0F, Math.max(this.outline(px, py), this.texture(px, py, i)));
+				int column = this.columns[this.columnX[i] + this.columnZ[i] * this.gridWidth];
+				int tint = this.palette[MapColumn.getGroundColor(column)];
+				out[i] = this.compose(ink.getColor(this.minX + this.columnX[i], this.minZ + this.columnZ[i]), tint, amount);
 			}
 		}
+	}
+
+	private int compose(final int ink, final int tint, final float amount) {
+		int line = lerp(ink, tint, SATURATION);
+		float luminance = ((tint >> 16 & 255) * 0.299F + (tint >> 8 & 255) * 0.587F + (tint & 255) * 0.114F) / 255.0F;
+		int wash = lerp(lerp(SEPIA_DARK, SEPIA_LIGHT, 0.35F + 0.65F * luminance), tint, SATURATION);
+		float alpha = amount + WASH * (1.0F - amount);
+		int color = lerp(wash, line, amount / alpha);
+		return Math.round(alpha * 255.0F) << 24 | color;
+	}
+
+	private static int lerp(final int from, final int to, final float t) {
+		int r = Math.round((from >> 16 & 255) + ((to >> 16 & 255) - (from >> 16 & 255)) * t);
+		int g = Math.round((from >> 8 & 255) + ((to >> 8 & 255) - (from >> 8 & 255)) * t);
+		int b = Math.round((from & 255) + ((to & 255) - (from & 255)) * t);
+		return r << 16 | g << 8 | b;
 	}
 
 	private int jittered(final int px, final int py) {
@@ -355,13 +389,15 @@ public class InkMap {
 					double sx = (this.minX + bestX + 0.5 - this.left) * this.scale;
 					double sy = this.row(this.minZ + bestZ + 0.5, crownY);
 					double trunk = this.row(this.minZ + bestZ + 0.5, ground);
-					this.drawCrown(out, ink.getColor(this.minX + bestX, this.minZ + bestZ), sx, sy, trunk, radius * (0.85 + 0.3 * hash(bestX, bestZ, 43)), this.minX + bestX, bestZ);
+					int color = ink.getColor(this.minX + bestX, this.minZ + bestZ);
+					int tint = this.palette[MapColumn.getCanopyColor(column)];
+					this.drawCrown(out, color, tint, sx, sy, trunk, radius * (0.85 + 0.3 * hash(bestX, bestZ, 43)), this.minX + bestX, bestZ);
 				}
 			}
 		}
 	}
 
-	private void drawCrown(final int[] out, final int color, final double sx, final double sy, final double trunk, final double radius, final int seedX, final int seedZ) {
+	private void drawCrown(final int[] out, final int color, final int tint, final double sx, final double sy, final double trunk, final double radius, final int seedX, final int seedZ) {
 		double phase = hash(seedX, seedZ, 47) * Math.PI * 2.0;
 		int x0 = (int)Math.floor(sx - radius * 1.3);
 		int x1 = (int)Math.ceil(sx + radius * 1.3);
@@ -383,9 +419,9 @@ public class InkMap {
 						amount = 0.6F;
 					}
 
-					out[i] = Math.round(amount * 255.0F) << 24 | color & 0xFFFFFF;
+					out[i] = this.compose(color, tint, amount);
 				} else if (Math.abs(dx) < 0.6 && py + 0.5 > sy && py + 0.5 < trunk && this.scale >= 3.0) {
-					out[i] = 0xD8000000 | color & 0xFFFFFF;
+					out[i] = this.compose(color, tint, 0.85F);
 				}
 			}
 		}

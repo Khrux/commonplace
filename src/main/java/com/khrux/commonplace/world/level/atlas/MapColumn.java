@@ -18,12 +18,12 @@ public class MapColumn {
 	public static final int DIRT = 12;
 	public static final int GRAVEL = 13;
 
-	public static int pack(final int groundY, final int extra, final int material) {
-		return groundY - MIN_Y << 8 | Math.clamp(extra, 0, 15) << 4 | material;
+	public static int pack(final int groundY, final int extra, final int material, final int groundColor, final int canopyColor) {
+		return (canopyColor & 63) << 23 | (groundColor & 63) << 17 | (groundY - MIN_Y & 511) << 8 | Math.clamp(extra, 0, 15) << 4 | material;
 	}
 
 	public static int getTopY(final int column) {
-		return (column >>> 8) + MIN_Y;
+		return (column >>> 8 & 511) + MIN_Y;
 	}
 
 	public static int getWaterDepth(final int column) {
@@ -36,5 +36,13 @@ public class MapColumn {
 
 	public static int getMaterial(final int column) {
 		return column & 15;
+	}
+
+	public static int getGroundColor(final int column) {
+		return column >>> 17 & 63;
+	}
+
+	public static int getCanopyColor(final int column) {
+		return column >>> 23 & 63;
 	}
 }
