@@ -36,6 +36,7 @@ public class HandbookScreen extends Screen {
 	public static final Identifier BOOK_LOCATION = Commonplace.id("textures/gui/book.png");
 	public static final Identifier COVER_LOCATION = Commonplace.id("textures/gui/book_cover.png");
 	public static final Identifier ENDER_BOOK_LOCATION = Commonplace.id("textures/gui/book_ender.png");
+	public static final Identifier ATLAS_BOOK_LOCATION = Commonplace.id("textures/gui/book_atlas.png");
 	public static final int SEAM_X = 150;
 	private static final int PAGE_EDGE_COLOR = 0xFFA07A48;
 	private static final int SEAM_SHADOW = 6;
@@ -129,7 +130,7 @@ public class HandbookScreen extends Screen {
 	@Override
 	public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
 		super.extractBackground(graphics, mouseX, mouseY, a);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, this.tab == HandbookTab.ENDER ? ENDER_BOOK_LOCATION : BOOK_LOCATION, this.left, this.top, 0.0F, 0.0F, WIDTH, HEIGHT, WIDTH, HEIGHT);
+		graphics.blit(RenderPipelines.GUI_TEXTURED, this.tab == HandbookTab.ENDER ? ENDER_BOOK_LOCATION : this.tab == HandbookTab.ATLAS ? ATLAS_BOOK_LOCATION : BOOK_LOCATION, this.left, this.top, 0.0F, 0.0F, WIDTH, HEIGHT, WIDTH, HEIGHT);
 		graphics.blit(RenderPipelines.GUI_TEXTURED, COVER_LOCATION, this.left, this.top, 0.0F, 0.0F, WIDTH, HEIGHT, WIDTH, HEIGHT, HandbookItem.getColor(this.minecraft.player));
 		extractPageEdges(graphics, this.left, this.top, this.tab);
 		if (this.ender != null) {

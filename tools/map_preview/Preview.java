@@ -24,9 +24,9 @@ public class Preview {
 			}
 		}
 
-		int r = (int)Math.round(0xEE * (1.0 - darken));
-		int g = (int)Math.round(0xD9 * (1.0 - darken * 1.1));
-		int b = (int)Math.round(0xB0 * (1.0 - darken * 1.3));
+		int r = (int)Math.round(236 * (1.0 - darken));
+		int g = (int)Math.round(203 * (1.0 - darken * 1.1));
+		int b = (int)Math.round(155 * (1.0 - darken * 1.3));
 		return r << 16 | g << 8 | b;
 	}
 

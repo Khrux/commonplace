@@ -52,6 +52,8 @@ STYLES = {
 }
 
 
+ATLAS_PAGES = {"page": (236, 203, 155), "page_dark": (218, 180, 126), "page_edge": (196, 158, 106), "page_burn": (180, 128, 72), "page_line": (128, 86, 48)}
+
 ENDER_PAGES = {
     "default": {"page": (178, 176, 170), "page_dark": (146, 143, 136), "page_edge": (128, 124, 116), "page_burn": (98, 94, 88), "page_line": (60, 56, 52), "tab": (170, 168, 162), "tab_dark": (92, 88, 82)},
     "bare_bones": {"page": (184, 182, 176), "page_dark": (166, 164, 158), "page_edge": (150, 148, 142), "tab": (176, 174, 168), "tab_dark": (104, 100, 94)},
@@ -464,6 +466,11 @@ def main():
     for enabled, name in ((True, "filter_enabled"), (False, "filter_disabled")):
         filter_button(enabled, False).save(sprites / f"{name}.png")
         filter_button(enabled, True).save(sprites / f"{name}_highlighted.png")
+    STYLES["atlas"] = dict(STYLES[style], **ATLAS_PAGES)
+    atlas_canvas = Image.new("RGBA", (CANVAS_WIDTH, CANVAS_HEIGHT), (0, 0, 0, 0))
+    atlas_canvas.paste(draw_book("atlas"), (BOOK_LEFT, BOOK_TOP))
+    atlas_canvas.save(gui / "book_atlas.png")
+    del STYLES["atlas"]
     ender = dict(STYLES[style], **ENDER_PAGES[style])
     STYLES["ender"] = ender
     ender_canvas = Image.new("RGBA", (CANVAS_WIDTH, CANVAS_HEIGHT), (0, 0, 0, 0))

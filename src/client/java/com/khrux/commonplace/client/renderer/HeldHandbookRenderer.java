@@ -45,6 +45,7 @@ import net.minecraft.world.level.ChunkPos;
 
 public class HeldHandbookRenderer {
 	private static final RenderType BOOK = RenderTypes.text(Commonplace.id("textures/gui/book.png"));
+	private static final RenderType ATLAS_BOOK = RenderTypes.text(HandbookScreen.ATLAS_BOOK_LOCATION);
 	private static final RenderType COVER = RenderTypes.text(HandbookScreen.COVER_LOCATION);
 	private static final RenderType INK = RenderTypes.text(Commonplace.id("textures/gui/ink.png"));
 	private static final float HELD_MARKER_SIZE = 16.0F;
@@ -89,11 +90,11 @@ public class HeldHandbookRenderer {
 		float scale = MAP_SIZE / BOOK_WIDTH;
 		poseStack.translate(-7.0F, 64.0F - BOOK_HEIGHT * scale / 2.0F, 0.0F);
 		poseStack.scale(scale, scale, 1.0F);
-		renderBook(poseStack, submitNodeCollector, BOOK, lightCoords, -1);
+		HandbookTab current = HandbookScreen.getLastTab();
+		renderBook(poseStack, submitNodeCollector, current == HandbookTab.ATLAS ? ATLAS_BOOK : BOOK, lightCoords, -1);
 		poseStack.translate(0.0F, 0.0F, -0.005F);
 		renderBook(poseStack, submitNodeCollector.order(1), COVER, lightCoords, HandbookItem.getColor(Minecraft.getInstance().player));
 		poseStack.translate(0.0F, 0.0F, -0.02F);
-		HandbookTab current = HandbookScreen.getLastTab();
 		long elapsed = Util.getMillis() - turnStart;
 		if (elapsed >= TURN_MILLIS || previousTab == current) {
 			renderSide(poseStack, submitNodeCollector, 2, lightCoords, current, true);
