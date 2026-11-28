@@ -48,6 +48,25 @@ public class Preview {
 		return ((h ^ h >>> 16) & 0xFFFFFF) / 16777216.0;
 	}
 
+	private static int sheen(final int x, final int z) {
+		double wx = x + (noise(x / 9.0, z / 9.0, 5) - 0.5) * 12.0;
+		double wz = z + (noise(x / 9.0, z / 9.0, 6) - 0.5) * 12.0;
+		int cx = (int)Math.floor(wx / 16.0);
+		int cz = (int)Math.floor(wz / 16.0);
+		int color;
+		if (cx >= -29 && cx <= -26 && cz >= -18 && cz <= -14) {
+			color = 0x169C9C;
+		} else if (cx >= -25 && cx <= -21 && cz >= -18 && cz <= -13) {
+			color = 0x8932B8;
+		} else if (cx >= -32 && cx <= -30 && cz >= -19 && cz <= -15) {
+			color = 0x8E8A84;
+		} else {
+			return INK;
+		}
+
+		return (int)((color >> 16 & 255) * 0.8) << 16 | (int)((color >> 8 & 255) * 0.8) << 8 | (int)((color & 255) * 0.8);
+	}
+
 	public static void main(final String[] args) throws Exception {
 		DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(args[0])));
 		int minX = in.readInt();
@@ -84,7 +103,7 @@ public class Preview {
 		double top = InkMap.getV(centerZ, 63) - pixelsHigh / 2.0 / scale;
 		int[] out = new int[pixelsWide * pixelsHigh];
 		long start = System.nanoTime();
-		InkMap.render(survey, (x, z) -> INK, palette, left, top, scale, pixelsWide, pixelsHigh, out);
+		InkMap.render(survey, args.length > 8 && args[8].equals("sheen") ? Preview::sheen : (x, z) -> INK, palette, left, top, scale, pixelsWide, pixelsHigh, out);
 		System.out.printf("%d x %d at %.2f px/block: %.0f ms%n", pixelsWide, pixelsHigh, scale, (System.nanoTime() - start) / 1e6);
 		BufferedImage image = new BufferedImage(pixelsWide, pixelsHigh, BufferedImage.TYPE_INT_RGB);
 		for (int i = 0; i < out.length; i++) {

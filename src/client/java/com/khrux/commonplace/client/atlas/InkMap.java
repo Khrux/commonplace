@@ -324,14 +324,14 @@ public class InkMap {
 				float amount = (float)Math.min(1.0, Math.max(this.outline(sx, sy), this.texture(x, y, i)) * grain(x, y));
 				int c = this.cell[i];
 				int column = this.columns[c];
-				float wash = this.material[i] == MapColumn.WATER ? WASH + 0.08F : WASH;
+				float wash = this.material[i] == MapColumn.WATER ? WASH + 0.18F : WASH;
 				canvas[i] = compose(ink.getColor(this.minX + c % this.gridWidth, this.minZ + c / this.gridWidth), this.palette[MapColumn.getGroundColor(column)], amount, wash);
 			}
 		}
 	}
 
 	private static double grain(final double x, final double y) {
-		return 0.7 + 0.2 * smooth(x * 0.8, y * 0.8, 61) + 0.1 * hash((int)Math.floor(x * 2.0), (int)Math.floor(y * 2.0), 67);
+		return 0.84 + 0.1 * smooth(x * 0.8, y * 0.8, 61) + 0.06 * hash((int)Math.floor(x * 2.0), (int)Math.floor(y * 2.0), 67);
 	}
 
 	private static int compose(final int ink, final int tint, final float amount, final float washAmount) {
@@ -431,9 +431,9 @@ public class InkMap {
 		float shadow = this.shade[this.cell[i]];
 		double hatch = 0.0;
 		if (shadow > 0.1F) {
-			hatch = strokes(x, y, HATCH, 2.4, 1, Math.min(1.0, shadow * 1.3)) * 0.75;
-			if (shadow > 0.6F) {
-				hatch = Math.max(hatch, strokes(x, y, CROSS_HATCH, 3.0, 2, (shadow - 0.6) * 2.5) * 0.55);
+			hatch = strokes(x, y, HATCH, 1.9, 1, Math.min(1.0, shadow * 1.4)) * 0.85;
+			if (shadow > 0.5F) {
+				hatch = Math.max(hatch, strokes(x, y, CROSS_HATCH, 2.4, 2, (shadow - 0.5) * 2.0) * 0.65);
 			}
 		}
 
@@ -460,7 +460,7 @@ public class InkMap {
 			case MapColumn.WATER -> {
 				int distance = this.shore[this.cell[i]];
 				double near = distance <= 1 ? 1.0 : distance == 2 ? 0.6 : distance == 3 ? 0.3 : 0.0;
-				yield strokes(x, y, 0.0, 2.0, 7, 0.55 + 0.4 * near) * 0.7;
+				yield strokes(x, y + Math.sin(x * 0.35 + y * 0.2) * 0.7, 0.0, 2.1, 7, 0.8 + 0.2 * near) * 0.8;
 			}
 			case MapColumn.SAND -> dot(x, y, 0.07, 1);
 			case MapColumn.GRAVEL -> dot(x, y, 0.16, 2);
@@ -545,7 +545,7 @@ public class InkMap {
 
 	private void drawCrown(final int[] canvas, final int color, final int tint, final double cx, final double cy, final double trunk, final double radius, final int seedX, final int seedZ) {
 		double phase = hash(seedX, seedZ, 47) * Math.PI * 2.0;
-		double outline = 0.9 * SAMPLES;
+		double outline = 1.2 * SAMPLES;
 		int x0 = (int)Math.floor(cx - radius * 1.3);
 		int x1 = (int)Math.ceil(cx + radius * 1.3);
 		int y0 = (int)Math.floor(cy - radius * 1.3);
@@ -556,7 +556,7 @@ public class InkMap {
 				double dy = (sy + 0.5 - cy) / 0.9;
 				double distance = Math.sqrt(dx * dx + dy * dy);
 				double angle = Math.atan2(dy, dx);
-				double edge = radius * (0.84 + 0.2 * Math.sqrt(Math.abs(Math.sin(angle * 3.5 + phase))) + 0.03 * Math.sin(angle * 11.0 + phase * 2.0));
+				double edge = radius * (0.82 + 0.2 * Math.sqrt(Math.abs(Math.sin(angle * 4.5 + phase))) + 0.04 * Math.sin(angle * 13.0 + phase * 2.0));
 				double x = (sx + 0.5) / SAMPLES;
 				double y = (sy + 0.5) / SAMPLES;
 				int i = sx + sy * this.width;
@@ -566,7 +566,10 @@ public class InkMap {
 						amount = 1.0;
 					} else {
 						double lower = (dx * 0.55 + dy * 0.85) / radius;
-						double shading = lower > 0.25 ? strokes(x, y, HATCH, 2.2, 5, Math.min(1.0, (lower - 0.25) * 1.6)) * 0.65 : 0.0;
+						double shading = lower > 0.05 ? strokes(x, y, HATCH, 1.8, 5, Math.min(1.0, (lower - 0.05) * 1.8)) * 0.8 : 0.0;
+						if (lower > 0.5) {
+							shading = Math.max(shading, strokes(x, y, CROSS_HATCH, 2.2, 6, (lower - 0.5) * 2.0) * 0.7);
+						}
 						amount = Math.max(shading, this.crownCurl(dx / radius, dy / radius, seedX, seedZ) ? 0.75 : 0.0);
 					}
 
@@ -579,7 +582,7 @@ public class InkMap {
 	}
 
 	private boolean crownCurl(final double lx, final double ly, final int seedX, final int seedZ) {
-		double size = 0.45;
+		double size = 0.36;
 		int cx = (int)Math.floor(lx / size);
 		int cy = (int)Math.floor(ly / size);
 		for (int dy = -1; dy <= 1; dy++) {
@@ -588,7 +591,7 @@ public class InkMap {
 				double fx = (cx + dx + 0.25 + 0.5 * hash(cx + dx + salt, cy + dy, 13)) * size;
 				double fy = (cy + dy + 0.25 + 0.5 * hash(cx + dx + salt, cy + dy, 17)) * size;
 				double distance = Math.sqrt((lx - fx) * (lx - fx) + (ly - fy) * (ly - fy));
-				if (ly > fy && fy > -0.6 && Math.abs(distance - 0.17) < 0.03 + 0.2 / (this.outScale * 4.0) && hash(cx + dx + salt, cy + dy, 19) < 0.6) {
+				if (ly > fy && Math.abs(distance - 0.15) < 0.03 + 0.2 / (this.outScale * 4.0) && hash(cx + dx + salt, cy + dy, 19) < 0.9) {
 					return true;
 				}
 			}
@@ -646,9 +649,39 @@ public class InkMap {
 		return hash((int)Math.floor(x), (int)Math.floor(y), seed + 100) < chance ? 0.7 : 0.0;
 	}
 
+	private static double wave(final double x, final double y) {
+		int cx = (int)Math.floor(x / 7.0);
+		int cy = (int)Math.floor(y / 3.0);
+		if (hash(cx, cy, 109) > 0.35) {
+			return 0.0;
+		}
+
+		double mx = (cx + 0.2 + 0.6 * hash(cx, cy, 113)) * 7.0;
+		double my = (cy + 0.5) * 3.0;
+		double dx = x - mx;
+		if (Math.abs(dx) > 2.5) {
+			return 0.0;
+		}
+
+		double crest = my - 0.8 * Math.cos(dx / 2.5 * Math.PI * 0.5) * Math.cos(dx / 2.5 * Math.PI * 0.5);
+		return Math.min(1.0, 1.0 - Math.abs(y - crest) / 0.6);
+	}
+
+	private static double blade(final double x, final double y) {
+		int cx = (int)Math.floor(x / 3.0);
+		int cy = (int)Math.floor(y / 3.0);
+		if (hash(cx, cy, 107) > 0.07) {
+			return 0.0;
+		}
+
+		double mx = (cx + 0.5) * 3.0;
+		double my = (cy + 0.8) * 3.0;
+		return Math.abs(x - mx) < 0.55 && y < my && y > my - 1.6 ? 0.6 : 0.0;
+	}
+
 	private static double tuft(final double x, final double y) {
-		double cellWidth = 13.0;
-		double cellHeight = 10.0;
+		double cellWidth = 11.0;
+		double cellHeight = 8.0;
 		int cx = (int)Math.floor(x / cellWidth);
 		int cy = (int)Math.floor(y / cellHeight);
 		double best = 0.0;
@@ -657,13 +690,13 @@ public class InkMap {
 				int gx = cx + dx;
 				int gy = cy + dy;
 				double clump = smooth(gx * 0.35, gy * 0.35, 71);
-				if (hash(gx, gy, 73) > 0.03 + 0.5 * clump * clump * clump) {
+				if (hash(gx, gy, 73) > 0.06 + 0.6 * clump * clump) {
 					continue;
 				}
 
 				double bx = (gx + 0.15 + 0.7 * hash(gx, gy, 79)) * cellWidth;
 				double by = (gy + 0.2 + 0.7 * hash(gx, gy, 83)) * cellHeight;
-				double size = 3.0 + 2.5 * hash(gx, gy, 89);
+				double size = 3.2 + 2.6 * hash(gx, gy, 89);
 				int blades = 3 + (int)(hash(gx, gy, 97) * 3.0);
 				for (int b = 0; b < blades; b++) {
 					double spread = b / (double)(blades - 1) - 0.5;
@@ -673,7 +706,7 @@ public class InkMap {
 					double tx = baseX + Math.sin(a) * tall;
 					double ty = by - Math.cos(a) * tall;
 					double distance = segmentDistance(x, y, baseX, by, tx, ty);
-					best = Math.max(best, Math.min(1.0, 0.95 - distance) * 0.75);
+					best = Math.max(best, Math.min(1.0, 0.95 - distance) * 0.85);
 				}
 			}
 		}
