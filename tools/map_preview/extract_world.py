@@ -16,7 +16,7 @@ HEIGHT = 384
 MATERIALS = ["none", "grass", "sand", "snow", "stone", "water", "ice", "lava", "leaves", "crops", "path", "built", "dirt", "gravel"]
 M = {name: i for i, name in enumerate(MATERIALS)}
 
-PLANT = re.compile(r"(short_grass|tall_grass|fern|large_fern|dead_bush|flower|dandelion|poppy|orchid|allium|azure_bluet|tulip|daisy|cornflower|lily_of_the_valley|sunflower|lilac|rose_bush|peony|sapling|mushroom|sweet_berry|torch|bush|leaf_litter|wildflowers|firefly|cactus|pitcher|seagrass|kelp|lily_pad|vine|sugar_cane|snow$|carpet|button|pressure_plate|rail|sign|banner|lantern|bamboo$|azalea$|dripleaf|glow_lichen|moss_carpet|pink_petals|cocoa|hanging_roots|hanging_moss|eyeblossom)")
+PLANT = re.compile(r"(short_grass|tall_grass|short_dry_grass|tall_dry_grass|fern|large_fern|dead_bush|flower|dandelion|poppy|orchid|allium|azure_bluet|tulip|daisy|cornflower|lily_of_the_valley|sunflower|lilac|rose_bush|peony|sapling|mushroom|sweet_berry|torch|bush|leaf_litter|wildflowers|firefly|cactus|pitcher|seagrass|kelp|lily_pad|vine|sugar_cane|snow$|carpet|button|pressure_plate|rail|sign|banner|lantern|bamboo$|azalea$|dripleaf|glow_lichen|moss_carpet|pink_petals|cocoa|hanging_roots|hanging_moss|eyeblossom)")
 
 TREE = re.compile(r"(_leaves|_log|_wood|(?<!melon)(?<!pumpkin)_stem|mangrove_roots|mushroom_block|creaking_heart)$")
 

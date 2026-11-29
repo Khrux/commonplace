@@ -24,6 +24,8 @@ public class InkMap {
 	private static final double HATCH = Math.toRadians(-55.0);
 	private static final double CROSS_HATCH = Math.toRadians(-15.0);
 	private static final int SPRUCE = 34;
+	private static final int TERRACOTTA_FIRST = 36;
+	private static final int TERRACOTTA_LAST = 52;
 	private static final byte TOP = 1;
 	private static final byte SIDE = 2;
 	private final InkMap.Survey survey;
@@ -53,6 +55,7 @@ public class InkMap {
 	private final float[] sideHeight;
 	private final float[] hitX;
 	private final float[] hitZ;
+	private final float[] hitY;
 	private final int[] cell;
 
 	private InkMap(final InkMap.Survey survey, final int[] palette, final double left, final double top, final double outScale, final int outWidth, final int outHeight) {
@@ -84,6 +87,7 @@ public class InkMap {
 		this.sideHeight = new float[pixels];
 		this.hitX = new float[pixels];
 		this.hitZ = new float[pixels];
+		this.hitY = new float[pixels];
 		this.cell = new int[pixels];
 	}
 
@@ -518,6 +522,7 @@ public class InkMap {
 			this.sideHeight[i] = side;
 			this.hitX[i] = (float)(this.left + (px + 0.5) / this.scale);
 			this.hitZ[i] = (float)hz;
+			this.hitY[i] = (float)hy;
 			this.cell[i] = x + z * this.gridWidth;
 		}
 	}
@@ -672,6 +677,17 @@ public class InkMap {
 				dark *= 0.5F;
 			}
 
+			int ground = MapColumn.getGroundColor(this.columns[this.cell[i]]);
+			if (this.material[i] == MapColumn.STONE && ground >= TERRACOTTA_FIRST && ground <= TERRACOTTA_LAST) {
+				double level = this.hitY[i] / 2.5 + (smooth(this.hitX[i] * 0.08, this.hitZ[i] * 0.08, 191) - 0.5) * 0.6;
+				int band = (int)Math.floor(level);
+				double edge = Math.min(fract(level), 1.0 - fract(level)) * 2.5 * this.outScale * COS;
+				double line = this.face[i] == SIDE ? Math.min(1.0, Math.max(0.0, 1.2 - edge * 1.5)) * 0.85 : 0.0;
+				double fill = hash(band, 0, 193) < 0.4 ? strokes(x, y, 0.0, 1.5, 197, 0.85) * 0.6 : 0.0;
+				double shade = strokes(x, y, HATCH, 1.6, 199, dark) * 0.6;
+				return Math.max(line, Math.max(fill, shade));
+			}
+
 			double hachure = strokes(x, y, this.fall[this.cell[i]], 1.8 - dark * 0.6, 31, 0.12 + 0.88 * dark) * (0.5 + 0.45 * dark);
 			if (this.face[i] == SIDE && this.sideHeight[i] >= 4.0F) {
 				hachure = Math.max(hachure, strokes(x, y, Math.PI / 2.0, 2.0, 3, 0.85) * 0.6);
@@ -723,7 +739,7 @@ public class InkMap {
 				double dark = near > 0.5 ? strokes(x * 0.45, wy + 0.95, 0.0, 1.9, 19, (near - 0.5) * 2.0 + 0.15 * patch) : 0.0;
 				yield Math.max(rows * 0.9, dark);
 			}
-			case MapColumn.SAND -> dot(x, y, 0.07, 1);
+			case MapColumn.SAND -> Math.max(dot(x, y, 0.05, 1), ripple(wx, wz, this.outScale));
 			case MapColumn.GRAVEL -> Math.max(stipple(x, y, 0.2, 2), pebble(x, y, 0.25));
 			case MapColumn.DIRT -> Math.max(dot(x, y, 0.05, 3), strokes(x, y, 0.3, 3.0, 13, 0.08) * 0.4);
 			case MapColumn.PATH -> Math.max(stipple(x, y, 0.12, 4), pebble(x, y, 0.05));
@@ -1012,6 +1028,28 @@ public class InkMap {
 
 		double taper = Math.min(1.0, Math.min(t / 0.2, (0.88 - t) / 0.2));
 		return coverage * taper * (0.8 + 0.2 * hash(k * 31 + segment, 4, seed));
+	}
+
+	private static double ripple(final double wx, final double wz, final double scale) {
+		double angle = 0.3;
+		double u = wx * Math.cos(angle) + wz * Math.sin(angle);
+		double v = -wx * Math.sin(angle) + wz * Math.cos(angle);
+		v += Math.sin(u * 0.45 + smooth(u * 0.05, v * 0.05, 223) * 4.0) * 0.6;
+		double spacing = 3.6;
+		int k = (int)Math.floor(v / spacing);
+		double distance = Math.abs(v - (k + 0.5) * spacing) * scale;
+		if (distance > 1.3) {
+			return 0.0;
+		}
+
+		double t = u / 4.5 + hash(k, 0, 227) * 10.0;
+		int segment = (int)Math.floor(t);
+		if (hash(k, segment, 229) > 0.15 + 0.4 * smooth(wx * 0.03, wz * 0.03, 233)) {
+			return 0.0;
+		}
+
+		double taper = Math.min(1.0, Math.min(fract(t) / 0.25, (1.0 - fract(t)) / 0.25));
+		return Math.min(1.0, (1.3 - distance) * 1.6) * taper * 0.8;
 	}
 
 	private static double stipple(final double x, final double y, final double chance, final int seed) {
