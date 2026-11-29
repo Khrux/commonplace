@@ -42,6 +42,9 @@ public class InkMap {
 	private final float[] shade;
 	private final byte[] shore;
 	private final boolean[] slope;
+	private final boolean[] steep;
+	private final float[] hill;
+	private final float[] fall;
 	private final int[] roofs;
 	private final byte[] face;
 	private final byte[] material;
@@ -69,6 +72,9 @@ public class InkMap {
 		this.shade = new float[this.columns.length];
 		this.shore = new byte[this.columns.length];
 		this.slope = new boolean[this.columns.length];
+		this.steep = new boolean[this.columns.length];
+		this.hill = new float[this.columns.length];
+		this.fall = new float[this.columns.length];
 		this.roofs = new int[this.columns.length * 4];
 		int pixels = this.width * this.height;
 		this.face = new byte[pixels];
@@ -115,6 +121,30 @@ public class InkMap {
 			for (int x = 0; x < this.gridWidth; x++) {
 				this.shade[x + z * this.gridWidth] = this.softShadow(x, z);
 				this.slope[x + z * this.gridWidth] = this.isSlope(x, z);
+				this.hill[x + z * this.gridWidth] = this.hillShade(x, z);
+				this.fall[x + z * this.gridWidth] = this.fallAngle(x, z);
+			}
+		}
+
+		boolean[] steep = new boolean[this.columns.length];
+		for (int z = 0; z < this.gridDepth; z++) {
+			for (int x = 0; x < this.gridWidth; x++) {
+				steep[x + z * this.gridWidth] = this.isSteep(x, z);
+			}
+		}
+
+		for (int z = 0; z < this.gridDepth; z++) {
+			for (int x = 0; x < this.gridWidth; x++) {
+				for (int dz = -3; dz <= 3 && !this.steep[x + z * this.gridWidth]; dz++) {
+					for (int dx = -3; dx <= 3; dx++) {
+						int nx = x + dx;
+						int nz = z + dz;
+						if (nx >= 0 && nz >= 0 && nx < this.gridWidth && nz < this.gridDepth && steep[nx + nz * this.gridWidth]) {
+							this.steep[x + z * this.gridWidth] = true;
+							break;
+						}
+					}
+				}
 			}
 		}
 
@@ -229,6 +259,94 @@ public class InkMap {
 		}
 
 		return weight == 0.0F ? 0.0F : total / weight;
+	}
+
+	private boolean isSteep(final int x, final int z) {
+		int top = this.height(x, z);
+		if (top == Integer.MIN_VALUE) {
+			return false;
+		}
+
+		int rise = 0;
+		for (int[] offset : new int[][]{{2, 0}, {-2, 0}, {0, 2}, {0, -2}}) {
+			int other = this.height(x + offset[0], z + offset[1]);
+			if (other != Integer.MIN_VALUE) {
+				rise = Math.max(rise, Math.abs(other - top));
+			}
+		}
+
+		if (rise < 3) {
+			return false;
+		}
+
+		int low = top;
+		int high = top;
+		for (int dz = -8; dz <= 8; dz += 2) {
+			for (int dx = -8; dx <= 8; dx += 2) {
+				int other = this.height(x + dx, z + dz);
+				if (other != Integer.MIN_VALUE) {
+					low = Math.min(low, other);
+					high = Math.max(high, other);
+				}
+			}
+		}
+
+		return high - low >= 24;
+	}
+
+	private float hillShade(final int x, final int z) {
+		double west = this.smoothHeight(x - 2, z);
+		double east = this.smoothHeight(x + 2, z);
+		double north = this.smoothHeight(x, z - 2);
+		double south = this.smoothHeight(x, z + 2);
+		if (Double.isNaN(west) || Double.isNaN(east) || Double.isNaN(north) || Double.isNaN(south)) {
+			return 0.0F;
+		}
+
+		double gx = (east - west) / 4.0;
+		double gz = (south - north) / 4.0;
+		double length = Math.sqrt(gx * gx + 1.0 + gz * gz);
+		double sx = -1.0;
+		double sz = 0.0;
+		double sy = 1.4;
+		double sun = Math.sqrt(sx * sx + sy * sy + sz * sz);
+		double lit = (-gx * sx + sy - gz * sz) / (length * sun);
+		double flat = sy / sun;
+		return (float)Math.max(0.0, Math.min(1.0, (flat - lit) / flat * 1.4));
+	}
+
+	private float fallAngle(final int x, final int z) {
+		double gx = (this.smoothHeight(x + 2, z) - this.smoothHeight(x - 2, z)) / 4.0;
+		double gz = (this.smoothHeight(x, z + 2) - this.smoothHeight(x, z - 2)) / 4.0;
+		double g = Math.sqrt(gx * gx + gz * gz);
+		if (Double.isNaN(g) || g < 0.01) {
+			return 0.0F;
+		}
+
+		double angle = Math.atan2(-gz / g * SIN + g * COS, -gx / g);
+		double step = Math.PI / 12.0;
+		return (float)(Math.round(angle / step) * step);
+	}
+
+	private double smoothHeight(final int x, final int z) {
+		double total = 0.0;
+		int count = 0;
+		for (int dz = -1; dz <= 1; dz++) {
+			for (int dx = -1; dx <= 1; dx++) {
+				int top = this.height(x + dx, z + dz);
+				if (top != Integer.MIN_VALUE) {
+					total += top;
+					count++;
+				}
+			}
+		}
+
+		return count == 0 ? Double.NaN : total / count;
+	}
+
+	private int height(final int x, final int z) {
+		int column = this.column(x, z);
+		return column == MapColumn.UNKNOWN ? Integer.MIN_VALUE : MapColumn.getTopY(column);
 	}
 
 	private boolean isSlope(final int x, final int z) {
@@ -484,13 +602,20 @@ public class InkMap {
 			return 0.0F;
 		}
 
+		int topA = MapColumn.getTopY(this.columns[this.cell[a]]);
+		int topB = MapColumn.getTopY(this.columns[this.cell[b]]);
+		boolean steep = this.steep[this.cell[a]] || this.steep[this.cell[b]];
 		if (Math.abs(this.depth[a] - this.depth[b]) > EDGE_DEPTH) {
-			return 1.0F;
+			return !steep || Math.abs(this.depth[a] - this.depth[b]) > 6.0 || this.material[a] != this.material[b] ? 1.0F : 0.0F;
 		}
 
 		boolean sameColumn = this.cell[a] == this.cell[b];
 		if (this.face[a] != this.face[b] && sameColumn) {
 			float side = Math.max(this.sideHeight[a], this.sideHeight[b]);
+			if (this.steep[this.cell[a]]) {
+				return side >= 4.0F ? 0.95F : 0.0F;
+			}
+
 			return side >= 2.0F ? 0.95F : this.slope[this.cell[a]] ? 0.8F : 0.0F;
 		}
 
@@ -498,6 +623,10 @@ public class InkMap {
 			int c = this.face[a] == SIDE ? this.cell[a] : this.cell[b];
 			float side = Math.max(this.sideHeight[a], this.sideHeight[b]);
 			boolean end = this.cell[a] % this.gridWidth != this.cell[b] % this.gridWidth;
+			if (this.steep[c]) {
+				return side >= 4.0F ? 0.8F : 0.0F;
+			}
+
 			if (side >= 2.0F || side >= 1.0F && end && this.slope[c]) {
 				return 0.8F;
 			}
@@ -529,8 +658,18 @@ public class InkMap {
 	}
 
 	private double texture(final double x, final double y, final int i) {
-		float shadow = this.material[i] == MapColumn.WATER || this.material[i] == MapColumn.BUILT ? 0.0F : this.material[i] == MapColumn.PATH ? 0.0F : this.shade[this.cell[i]];
+		float shadow = this.material[i] == MapColumn.WATER || this.material[i] == MapColumn.BUILT ? 0.0F : this.material[i] == MapColumn.PATH ? 0.0F : Math.max(this.shade[this.cell[i]] * (this.steep[this.cell[i]] ? 0.5F : 1.0F), this.hill[this.cell[i]]);
 		double hatch = 0.0;
+		if (this.steep[this.cell[i]] && this.material[i] != MapColumn.WATER && this.material[i] != MapColumn.BUILT && this.material[i] != MapColumn.PATH) {
+			float dark = Math.max(this.hill[this.cell[i]], this.shade[this.cell[i]] * 0.6F);
+			double hachure = strokes(x, y, this.fall[this.cell[i]], 1.8 - dark * 0.6, 31, 0.12 + 0.88 * dark) * (0.5 + 0.45 * dark);
+			if (this.face[i] == SIDE && this.sideHeight[i] >= 4.0F) {
+				hachure = Math.max(hachure, strokes(x, y, Math.PI / 2.0, 2.0, 3, 0.85) * 0.6);
+			}
+
+			return hachure;
+		}
+
 		if (shadow > 0.1F) {
 			hatch = strokes(x, y, HATCH, 1.8, 1, Math.min(1.0, shadow * 1.4)) * 0.6;
 			if (shadow > 0.5F) {
@@ -539,7 +678,7 @@ public class InkMap {
 		}
 
 		if (this.face[i] == SIDE) {
-			if (this.sideHeight[i] < 2.0F && this.material[i] != MapColumn.BUILT) {
+			if ((this.sideHeight[i] < 2.0F || this.steep[this.cell[i]] && this.sideHeight[i] < 4.0F) && this.material[i] != MapColumn.BUILT) {
 				return hatch;
 			}
 

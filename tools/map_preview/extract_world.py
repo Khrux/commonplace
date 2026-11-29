@@ -16,7 +16,7 @@ HEIGHT = 384
 MATERIALS = ["none", "grass", "sand", "snow", "stone", "water", "ice", "lava", "leaves", "crops", "path", "built", "dirt", "gravel"]
 M = {name: i for i, name in enumerate(MATERIALS)}
 
-PLANT = re.compile(r"(short_grass|tall_grass|fern|large_fern|dead_bush|flower|dandelion|poppy|orchid|allium|azure_bluet|tulip|daisy|cornflower|lily_of_the_valley|sunflower|lilac|rose_bush|peony|sapling|mushroom|sweet_berry|torch|bush|leaf_litter|wildflowers|firefly|cactus_flower|pitcher|seagrass|kelp|lily_pad|vine|sugar_cane|snow$|carpet|button|pressure_plate|rail|sign|banner|lantern|bamboo$|azalea$|dripleaf|glow_lichen|moss_carpet|pink_petals|cocoa|hanging_roots|hanging_moss|eyeblossom)")
+PLANT = re.compile(r"(short_grass|tall_grass|fern|large_fern|dead_bush|flower|dandelion|poppy|orchid|allium|azure_bluet|tulip|daisy|cornflower|lily_of_the_valley|sunflower|lilac|rose_bush|peony|sapling|mushroom|sweet_berry|torch|bush|leaf_litter|wildflowers|firefly|cactus|pitcher|seagrass|kelp|lily_pad|vine|sugar_cane|snow$|carpet|button|pressure_plate|rail|sign|banner|lantern|bamboo$|azalea$|dripleaf|glow_lichen|moss_carpet|pink_petals|cocoa|hanging_roots|hanging_moss|eyeblossom)")
 
 TREE = re.compile(r"(_leaves|_log|_wood|(?<!melon)(?<!pumpkin)_stem|mangrove_roots|mushroom_block|creaking_heart)$")
 
@@ -226,7 +226,7 @@ def main():
                             extra = max(0, min(15, y - (floor[lz * 16 + lx] + MIN_Y - 1)))
                         elif canopy_top is not None:
                             extra = max(1, min(15, canopy_top - y))
-                        if mat == M["grass"] and "snow" in block(secs, lx, y + 1, lz):
+                        if mat in (M["grass"], M["dirt"], M["stone"], M["gravel"]) and "snow" in block(secs, lx, y + 1, lz):
                             mat = M["snow"]
                         grid[(wz - min_z) * width + (wx - min_x)] = (canopy_color << 23) | (map_color(name) << 17) | ((y - MIN_Y) << 8) | (extra << 4) | mat
     with open(out, "wb") as f:
