@@ -3,9 +3,12 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-DISC = (64, 35, 19, 255)
+PAPER = (243, 222, 183, 255)
+RING = (64, 35, 19, 255)
+RING_RADIUS = 0.44
+RING_WIDTH = 0.02
 SOURCE = Path(__file__).with_name("mod_icon_source.png")
-BOOK_WIDTH = 0.76
+BOOK_WIDTH = 0.64
 
 
 def cut_out():
@@ -18,8 +21,9 @@ def cut_out():
 def render(size, book):
     scale = 4
     big = size * scale
-    canvas = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    ImageDraw.Draw(canvas).ellipse([0, 0, big - 1, big - 1], fill=DISC)
+    canvas = Image.new("RGBA", (big, big), PAPER)
+    outer = big * (0.5 - RING_RADIUS)
+    ImageDraw.Draw(canvas).ellipse([outer, outer, big - 1 - outer, big - 1 - outer], outline=RING, width=round(big * RING_WIDTH))
     width = round(big * BOOK_WIDTH)
     height = round(book.height * width / book.width)
     art = book.resize((width, height), Image.NEAREST)
