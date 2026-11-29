@@ -500,7 +500,7 @@ public class InkMap {
 			case MapColumn.GRAVEL -> Math.max(stipple(x, y, 0.2, 2), pebble(x, y, 0.25));
 			case MapColumn.DIRT -> Math.max(dot(x, y, 0.05, 3), strokes(x, y, 0.3, 3.0, 13, 0.08) * 0.4);
 			case MapColumn.PATH -> Math.max(stipple(x, y, 0.3, 4), pebble(x, y, 0.12));
-			case MapColumn.GRASS -> tuft(x, y);
+			case MapColumn.GRASS -> this.tuft(x, y, i);
 			case MapColumn.STONE -> Math.max(Math.abs(smooth(wx * 0.9, wz * 0.9, 5) - 0.5) < 0.3 / this.outScale ? 0.6 : 0.0, dot(x, y, 0.03, 8));
 			case MapColumn.LEAVES -> this.curl(wx, wz) ? 0.8 : 0.0;
 			case MapColumn.CROPS -> Math.abs(fract(wz * 2.0) - 0.5) > 0.5 - 0.4 / this.outScale ? 0.55 : 0.0;
@@ -777,7 +777,8 @@ public class InkMap {
 		return Math.abs(x - mx) < 0.55 && y < my && y > my - 1.6 ? 0.6 : 0.0;
 	}
 
-	private static double tuft(final double x, final double y) {
+	private double tuft(final double x, final double y, final int i) {
+		int terrace = MapColumn.getTopY(this.columns[this.cell[i]]);
 		double best = 0.0;
 		int cx = (int)Math.floor(x / 2.5);
 		int cy = (int)Math.floor(y / 3.5);
@@ -787,13 +788,26 @@ public class InkMap {
 				int gy = cy + dy;
 				double bx = (gx + hash(gx, gy, 79)) * 2.5;
 				double by = (gy + hash(gx, gy, 83)) * 3.5;
-				double sward = sward(bx, by);
+				int sx = (int)(bx * SAMPLES);
+				int sy = (int)(by * SAMPLES);
+				if (sx < 0 || sy < 0 || sx >= this.width || sy >= this.height) {
+					continue;
+				}
+
+				int j = sx + sy * this.width;
+				if (this.face[j] != TOP || this.material[j] != MapColumn.GRASS || MapColumn.getTopY(this.columns[this.cell[j]]) != terrace) {
+					continue;
+				}
+
+				double lip = this.lipDistance(j);
+				boolean fringe = lip > 0.8 && lip < 3.2;
+				double sward = fringe ? 1.0 : sward(bx, by);
 				if (sward <= 0.0) {
 					continue;
 				}
 
-				double below = sward(bx, by + 5.0);
-				double chance = below <= 0.0 ? 0.95 : sward * 0.3;
+				double below = fringe ? 0.0 : lip <= 3.2 ? 1.0 : sward(bx, by + 5.0);
+				double chance = fringe && !this.isDrawnStep(this.cell[j]) ? 0.4 : below <= 0.0 ? 0.95 : sward * 0.3;
 				if (hash(gx, gy, 73) > chance) {
 					continue;
 				}
@@ -811,6 +825,23 @@ public class InkMap {
 		}
 
 		return Math.max(best, ground(x, y));
+	}
+
+	private boolean isDrawnStep(final int c) {
+		int south = this.column(c % this.gridWidth, c / this.gridWidth + 1);
+		return this.slope[c] || MapColumn.getTopY(this.columns[c]) - MapColumn.getTopY(south) >= 2;
+	}
+
+	private double lipDistance(final int j) {
+		int c = this.cell[j];
+		int x = c % this.gridWidth;
+		int z = c / this.gridWidth;
+		int south = this.column(x, z + 1);
+		if (south == MapColumn.UNKNOWN || MapColumn.getTopY(south) >= MapColumn.getTopY(this.columns[c])) {
+			return Double.MAX_VALUE;
+		}
+
+		return (this.minZ + z + 1 - this.hitZ[j]) * SIN * this.outScale;
 	}
 
 	private static double sward(final double x, final double y) {
