@@ -1,67 +1,96 @@
-import math
 import sys
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
-PALE = (232, 206, 160)
-DARK = (58, 36, 24)
-BOOK = [
-    "..######.......................######..",
-    ".############.............############.",
-    ".################.....################.",
-    ".##################.##################.",
-    ".#.################.################.#.",
-    ".#.################.#..#######...###.#.",
-    ".#.################.##..#####.....##.#.",
-    ".#.################.###.#####.....##.#.",
-    ".#.################.###..#####...###.#.",
-    ".#.#########....###.####.######.####.#.",
-    ".#.#.......#....###.####..#####.####.#.",
-    ".#.#.......#.#..###.#####.##########.#.",
-    ".#.#.......#......#.#####..###.#.###.#.",
-    ".#.#.......#......#.######.####.####.#.",
-    ".#.#............###.######..##.#.###.#.",
-    ".#.##..#..##..#..##.#######.########.#.",
-    ".#.##..#..##..#..##.#######..#######.#.",
-    ".#.################.################.#.",
-    ".#.################.################.#.",
-    ".#.################.################.#.",
-    ".##################.##################.",
-    ".#.#...............................#.#.",
-    ".#####################################.",
-    "................#.....#................",
-    "................#######................",
+COLOURS = {"D": (70, 42, 24, 255), "M": (166, 116, 74, 255), "P": (238, 220, 182, 255)}
+ART = [
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    ".......DDDDDDDD..................................DDDDDDDD.......",
+    "......DMMMMMMMM..................................MMMMMMMMD......",
+    "......DPPDDDDDDD................................DDDDDDDPPD......",
+    "......DPMDPPPPPPDDDDD......................DDDDDPPPPPPDMPD......",
+    "......DMMDPPPPPPPPPPPDDDDD............DDDDDPPPPPPPPPPPDMMD......",
+    "......DMMDPPPPPPPPPPPPPPPPDDD......DDDPPPPPPPPDDDDDPPPDMMD......",
+    "......DMMDPPPPPPPPPPPPPPPPPPPDDDDDDPPPPPMPPPPDMMMMMDPPDMMD......",
+    "......DMMDPPPPPPPPPPPPPPPPPPPPMDDMPPPPPPPPPPDMPPMMMMDPDMMD......",
+    "......DMMDPPPPPPPPPPPPPPPPPPPPMDDMPPDDDDDDPPDMPMMMMMDPDMMD......",
+    "......DMMDPPPPPPPPPPPPDDDDDDDDMDDMPDMMMMMMDPDMMMMMMMDPDMMD......",
+    "......DMMDPPPPPPPPPPPPDPPPPPPDMDDMPPDDDMMMDPPDMMMMMDPPDMMD......",
+    "......DMMDPPPDDDDDDDDDDPPPPPPDMDDMPPPPDMMDPPPPDDMDDPPPDMMD......",
+    "......DMMDPPDMMMMMMMMMDPDPPDPDMDDMPPPDMMDPPPPPPDMDPMPPDMMD......",
+    "......DMMDPDMMMMMMMMMMDPDPPDPDMDDMPPDMMMDPPPPPPDDDPPPPDMMD......",
+    "......DMMDPDMMPMMMMMMMDPPPPPPDMDDMPPDMMDDPPPPPPPPPDDPPDMMD......",
+    "......DMMDPDMMMMMMMMMMDPMMMMPDMDDMPPDMMMMDPPPPPPDDMMDPDMMD......",
+    "......DMMDPDMMMMMMMMMMDPDMMDPDMDDMPPPDDMMMDDDDDDMMMDPPDMMD......",
+    "......DMMDPDMMMMMMMMMMDPMMMMPDMDDMPPPPPDMMMMMMMMMDDPPPDMMD......",
+    "......DMMDPDMMMMMMMMMMDPPPPPPDMDDMPPPPPPDDMMDDDDDPPPPPDMMD......",
+    "......DMMDPPDMMMMMMMMMDDDDDDDDMDDMPMPPPDDMMMDPPPPPPPPPDMMD......",
+    "......DMMDPPDMMDDDDMMDDDMMDMMDMDDMPPPPDMMMMDPPPPPPPPPPDMMD......",
+    "......DMMDPPDMMDPPDMMDPDMMDMMDMDDMPPPDMMMDDPPPPDPPPDPPDMMD......",
+    "......DMMDPPDDDDPPDDDDPDDDDDDDMDDMPPPDMMDPPPPPPPDPDPPPDMMD......",
+    "......DMMDPPPPPPPPPPPPPPPPPPPPMDDMPPPDMMMDPPPPPPPDPPPPDMMD......",
+    "......DMMDPPPMPMPPPPPPPPPMPMPPMDDMPPPPDMMMDPPMPPDPDPPPDMMD......",
+    "......DMMDPPPPPPPPPPPPPPPPPPPPMDDMPPPPPDMMMDPPPDPPPDPPDMMD......",
+    "......DMMDPPPPPPPPPPPPPPPPPPPPMDDMPPMMPPDMMDPPPPPPPPMPDMMD......",
+    "......DMMDMMMMMMMMMMMMMMMMMMMMMDDMMMMMMMMMMMMMMMMMMMMMDMMD......",
+    "......DMMDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDMMD......",
+    "......DPMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMPD......",
+    "......DPPMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMPPD......",
+    "......DMMDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDMMD......",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
+    "................................................................",
 ]
 
 
-def render(size, cell, ring_radius, ring_width):
-    image = Image.new("RGB", (size, size), DARK)
+def render(size):
+    cell = size // len(ART)
+    disc = Image.new("RGBA", (size * 4, size * 4), (0, 0, 0, 0))
+    ImageDraw.Draw(disc).ellipse([0, 0, size * 4 - 1, size * 4 - 1], fill=COLOURS["D"])
+    image = disc.resize((size, size), Image.LANCZOS)
     pixels = image.load()
-    centre = size / 2
-    for y in range(size):
-        for x in range(size):
-            distance = math.hypot(x + 0.5 - centre, y + 0.5 - centre)
-            if ring_radius - ring_width <= distance <= ring_radius:
-                pixels[x, y] = PALE
-    width = len(BOOK[0]) * cell
-    height = len(BOOK) * cell
-    left = (size - width) // 2
-    top = (size - height) // 2
-    for row, line in enumerate(BOOK):
-        for column, key in enumerate(line):
-            if key == "#":
+    for y, row in enumerate(ART):
+        for x, key in enumerate(row):
+            if key in COLOURS:
                 for dy in range(cell):
                     for dx in range(cell):
-                        pixels[left + column * cell + dx, top + row * cell + dy] = PALE
+                        pixels[x * cell + dx, y * cell + dy] = COLOURS[key]
     return image
 
 
 def main():
-    root = Path(sys.argv[1])
-    render(128, 2, 62, 3).save(root / "src/main/resources/assets/commonplace/icon.png")
+    render(128).save(Path(sys.argv[1]) / "src/main/resources/assets/commonplace/icon.png")
     if len(sys.argv) > 2:
-        render(512, 8, 248, 12).save(Path(sys.argv[2]))
+        render(512).save(Path(sys.argv[2]))
 
 
 if __name__ == "__main__":
