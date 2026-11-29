@@ -47,6 +47,11 @@ public class CommonplaceLanguageProvider extends FabricLanguageProvider {
 		translationBuilder.add("options.commonplace.tab_scroll_key.control", "Ctrl");
 		translationBuilder.add("options.commonplace.tab_scroll_key.shift", "Shift");
 		translationBuilder.add("options.commonplace.tab_scroll_key.off", "Off");
+		translationBuilder.add("options.commonplace.map_style", "Map Style");
+		translationBuilder.add("options.commonplace.map_style.tooltip", "Ink draws the Overworld as a pen and ink map. Antique Atlas uses the old tiles everywhere.");
+		translationBuilder.add("options.commonplace.map_style.ink", "Ink");
+		translationBuilder.add("options.commonplace.map_style.antique_atlas", "Antique Atlas");
+		translationBuilder.add("commonplace.atlas.colour", "Colour: %s%%");
 		translationBuilder.add(CommonplaceItems.ENDER_QUILL, "Ender Quill");
 		translationBuilder.add("commonplace.tab.ender", "Ender");
 		translationBuilder.add("commonplace.ender.slot", "Passphrase %s");

@@ -101,10 +101,12 @@ public class Preview {
 		};
 		double left = centerX - pixelsWide / 2.0 / scale;
 		double top = InkMap.getV(centerZ, 63) - pixelsHigh / 2.0 / scale;
-		int[] out = new int[pixelsWide * pixelsHigh];
+		int[] plain = new int[pixelsWide * pixelsHigh];
+		int[] coloured = new int[pixelsWide * pixelsHigh];
 		long start = System.nanoTime();
 		java.util.List<String> flags = java.util.Arrays.asList(args).subList(Math.min(8, args.length), args.length);
-		InkMap.render(survey, flags.contains("sheen") ? Preview::sheen : (x, z) -> INK, flags.contains("colour") ? InkMap.COLOUR : InkMap.NO_COLOUR, palette, left, top, scale, pixelsWide, pixelsHigh, out);
+		InkMap.render(survey, flags.contains("sheen") ? Preview::sheen : (x, z) -> INK, palette, left, top, scale, pixelsWide, pixelsHigh, plain, coloured);
+		int[] out = flags.contains("colour") ? coloured : plain;
 		System.out.printf("%d x %d at %.2f px/block: %.0f ms%n", pixelsWide, pixelsHigh, scale, (System.nanoTime() - start) / 1e6);
 		BufferedImage image = new BufferedImage(pixelsWide, pixelsHigh, BufferedImage.TYPE_INT_RGB);
 		for (int i = 0; i < out.length; i++) {

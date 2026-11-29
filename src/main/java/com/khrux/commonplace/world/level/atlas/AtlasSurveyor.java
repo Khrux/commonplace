@@ -6,6 +6,7 @@ import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import java.util.HashMap;
 import java.util.Map;
 import net.fabricmc.fabric.api.tag.convention.v2.ConventionalBiomeTags;
+import net.fabricmc.fabric.api.tag.convention.v2.ConventionalBlockTags;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
@@ -83,6 +84,129 @@ public class AtlasSurveyor {
 		String biome = best.substring(0, split);
 		String provider = biome + FALLBACK_SEPARATOR + fallback(biomes.get(biome), (float)trees / samples);
 		return atlas.setTile(chunk.getPos().pack(), provider, Integer.parseInt(best.substring(split + 1)));
+	}
+
+	public static int[] surveyColumns(final LevelChunk chunk) {
+		int[] columns = new int[256];
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		int minX = chunk.getPos().getMinBlockX();
+		int minZ = chunk.getPos().getMinBlockZ();
+		for (int z = 0; z < 16; z++) {
+			for (int x = 0; x < 16; x++) {
+				columns[x + z * 16] = surveyColumn(chunk, pos, minX + x, minZ + z, x, z);
+			}
+		}
+
+		return columns;
+	}
+
+	private static int surveyColumn(final LevelChunk chunk, final BlockPos.MutableBlockPos pos, final int x, final int z, final int localX, final int localZ) {
+		int y = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, localX, localZ) - 1;
+		if (y < chunk.getMinY()) {
+			return MapColumn.UNKNOWN;
+		}
+
+		int canopyTop = Integer.MIN_VALUE;
+		int canopyColor = 0;
+		boolean trunk = false;
+		BlockState state = chunk.getBlockState(pos.set(x, y, z));
+		while (y > chunk.getMinY() && (isTree(state) || isClear(chunk, pos, state))) {
+			if (canopyTop == Integer.MIN_VALUE && isTree(state)) {
+				canopyTop = y;
+				canopyColor = state.getMapColor(chunk, pos).id;
+			}
+
+			if (canopyTop != Integer.MIN_VALUE && !trunk && state.is(BlockTags.LOGS)) {
+				trunk = true;
+				canopyColor = state.getMapColor(chunk, pos).id;
+			}
+
+			state = chunk.getBlockState(pos.set(x, --y, z));
+		}
+
+		if (y <= chunk.getMinY()) {
+			return MapColumn.UNKNOWN;
+		}
+
+		int material = classify(state);
+		int extra = 0;
+		if (material == MapColumn.WATER) {
+			extra = y - (chunk.getHeight(Heightmap.Types.OCEAN_FLOOR, localX, localZ) - 1);
+		} else if (canopyTop != Integer.MIN_VALUE) {
+			extra = Math.max(1, canopyTop - y);
+		}
+
+		int groundColor = state.getMapColor(chunk, pos).id;
+		if ((material == MapColumn.GRASS || material == MapColumn.DIRT || material == MapColumn.STONE || material == MapColumn.GRAVEL) && chunk.getBlockState(pos.set(x, y + 1, z)).is(Blocks.SNOW)) {
+			material = MapColumn.SNOW;
+		}
+
+		return MapColumn.pack(y, extra, material, groundColor, canopyColor);
+	}
+
+	private static boolean isTree(final BlockState state) {
+		return state.is(BlockTags.LEAVES)
+			|| state.is(BlockTags.LOGS)
+			|| state.is(Blocks.MANGROVE_ROOTS)
+			|| state.is(Blocks.BROWN_MUSHROOM_BLOCK)
+			|| state.is(Blocks.RED_MUSHROOM_BLOCK)
+			|| state.is(Blocks.MUSHROOM_STEM)
+			|| state.is(Blocks.CREAKING_HEART);
+	}
+
+	private static boolean isClear(final LevelChunk chunk, final BlockPos pos, final BlockState state) {
+		if (!state.getFluidState().isEmpty()) {
+			return false;
+		}
+
+		return state.isAir()
+			|| state.canBeReplaced()
+			|| state.getCollisionShape(chunk, pos).isEmpty()
+			|| state.is(Blocks.CACTUS)
+			|| state.is(Blocks.BAMBOO)
+			|| state.is(Blocks.LILY_PAD)
+			|| state.is(BlockTags.WOOL_CARPETS)
+			|| state.is(Blocks.MOSS_CARPET)
+			|| state.is(Blocks.PALE_MOSS_CARPET);
+	}
+
+	private static int classify(final BlockState state) {
+		if (state.getFluidState().is(Fluids.WATER) || state.getFluidState().is(Fluids.FLOWING_WATER) || state.is(Blocks.BUBBLE_COLUMN)) {
+			return MapColumn.WATER;
+		} else if (state.is(BlockTags.ICE)) {
+			return MapColumn.ICE;
+		} else if (!state.getFluidState().isEmpty() || state.is(Blocks.MAGMA_BLOCK)) {
+			return MapColumn.LAVA;
+		} else if (state.is(BlockTags.LEAVES) || state.is(BlockTags.LOGS)) {
+			return MapColumn.LEAVES;
+		} else if (state.is(Blocks.SNOW_BLOCK) || state.is(Blocks.POWDER_SNOW)) {
+			return MapColumn.SNOW;
+		} else if (state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.MOSS_BLOCK) || state.is(Blocks.PALE_MOSS_BLOCK)) {
+			return MapColumn.GRASS;
+		} else if (state.is(BlockTags.SAND) || state.is(Blocks.SANDSTONE) || state.is(Blocks.RED_SANDSTONE)) {
+			return MapColumn.SAND;
+		} else if (state.is(Blocks.FARMLAND) || state.is(BlockTags.CROPS) || state.is(Blocks.MELON) || state.is(Blocks.PUMPKIN)) {
+			return MapColumn.CROPS;
+		} else if (state.is(Blocks.DIRT_PATH)) {
+			return MapColumn.PATH;
+		} else if (state.is(BlockTags.DIRT) || state.is(Blocks.CLAY)) {
+			return MapColumn.DIRT;
+		} else if (state.is(Blocks.GRAVEL) || state.is(Blocks.SUSPICIOUS_GRAVEL)) {
+			return MapColumn.GRAVEL;
+		} else if (state.is(BlockTags.BASE_STONE_OVERWORLD)
+			|| state.is(BlockTags.TERRACOTTA)
+			|| state.is(ConventionalBlockTags.ORES)
+			|| state.is(Blocks.CALCITE)
+			|| state.is(Blocks.DRIPSTONE_BLOCK)
+			|| state.is(Blocks.OBSIDIAN)
+			|| state.is(Blocks.BASALT)
+			|| state.is(Blocks.BLACKSTONE)
+			|| state.is(Blocks.BEDROCK)
+			|| state.is(Blocks.MOSSY_COBBLESTONE)) {
+			return MapColumn.STONE;
+		}
+
+		return MapColumn.BUILT;
 	}
 
 	public static boolean surveyStructures(final WorldAtlas atlas, final AtlasStructures structures, final ServerLevel level, final LevelChunk chunk) {

@@ -1,4 +1,5 @@
 {
+  "commonplace.atlas.colour": "Colour: %s%%",
   "commonplace.atlas.label": "Label...",
   "commonplace.atlas.remove_marker": "Remove",
   "commonplace.compass.coordinates": "X %s  Y %s  Z %s",
@@ -75,6 +76,10 @@
   "options.commonplace.map_and_field_guide_sheen.always": "Always",
   "options.commonplace.map_and_field_guide_sheen.highlighted": "Highlight Only",
   "options.commonplace.map_and_field_guide_sheen.tooltip": "When the atlas and Field Guide show passphrase colours. Highlight Only keeps them in plain ink until you click a colour ribbon under the book.",
+  "options.commonplace.map_style": "Map Style",
+  "options.commonplace.map_style.antique_atlas": "Antique Atlas",
+  "options.commonplace.map_style.ink": "Ink",
+  "options.commonplace.map_style.tooltip": "Ink draws the Overworld as a pen and ink map. Antique Atlas uses the old tiles everywhere.",
   "options.commonplace.page_turn_sound": "Page Turn Sound",
   "options.commonplace.page_turn_sound.tooltip": "Play a page turn when scrolling through the tabs of the Handbook in your hand.",
   "options.commonplace.recipe_sheen": "Recipe Passphrase Colour",

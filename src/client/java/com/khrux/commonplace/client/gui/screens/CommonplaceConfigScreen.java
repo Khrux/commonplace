@@ -102,6 +102,16 @@ public class CommonplaceConfigScreen extends OptionsSubScreen {
 				value -> config.tabScrollKey = value
 			)
 		);
+		this.list.addBig(
+			choice(
+				"options.commonplace.map_style",
+				CommonplaceConfig.MapStyle.values(),
+				CommonplaceConfig.MapStyle.CODEC,
+				CommonplaceConfig.MapStyle::getDisplayName,
+				config.mapStyle,
+				value -> config.mapStyle = value
+			)
+		);
 	}
 
 	@Override

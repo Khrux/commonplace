@@ -22,6 +22,7 @@ public class WorldAtlas {
 	public static final int NO_TILE = -1;
 	public static final int NO_ELEVATION = 7;
 	private static final int STRUCTURES_VERSION = 1;
+	public static final int COLUMNS = 256;
 	private static final Codec<long[]> LONG_ARRAY = Codec.LONG_STREAM.xmap(LongStream::toArray, Arrays::stream);
 	private static final Codec<int[]> INT_ARRAY = Codec.INT_STREAM.xmap(IntStream::toArray, Arrays::stream);
 	public static final Codec<WorldAtlas> CODEC = RecordCodecBuilder.<WorldAtlas.Stored>create(
@@ -32,7 +33,9 @@ public class WorldAtlas {
 					LONG_ARRAY.optionalFieldOf("structure_positions", new long[0]).forGetter(WorldAtlas.Stored::structurePositions),
 					Codec.STRING.listOf().optionalFieldOf("structure_markers", List.of()).forGetter(WorldAtlas.Stored::structureMarkers),
 					LONG_ARRAY.optionalFieldOf("structures_checked", new long[0]).forGetter(WorldAtlas.Stored::structuresChecked),
-					Codec.INT.optionalFieldOf("structures_version", 0).forGetter(WorldAtlas.Stored::structuresVersion)
+					Codec.INT.optionalFieldOf("structures_version", 0).forGetter(WorldAtlas.Stored::structuresVersion),
+					LONG_ARRAY.optionalFieldOf("column_positions", new long[0]).forGetter(WorldAtlas.Stored::columnPositions),
+					INT_ARRAY.optionalFieldOf("columns", new int[0]).forGetter(WorldAtlas.Stored::columns)
 				)
 				.apply(i, WorldAtlas.Stored::new)
 		)
@@ -42,6 +45,7 @@ public class WorldAtlas {
 	private final Long2IntMap tiles = new Long2IntOpenHashMap();
 	private final Long2ObjectMap<String> structureMarkers = new Long2ObjectOpenHashMap<>();
 	private final LongSet structuresChecked = new LongOpenHashSet();
+	private final Long2ObjectMap<int[]> columns = new Long2ObjectOpenHashMap<>();
 
 	public WorldAtlas() {
 		this.tiles.defaultReturnValue(NO_TILE);
@@ -56,6 +60,10 @@ public class WorldAtlas {
 
 		for (int i = 0; i < stored.structurePositions().length && i < stored.structureMarkers().size(); i++) {
 			this.structureMarkers.put(stored.structurePositions()[i], stored.structureMarkers().get(i));
+		}
+
+		for (int i = 0; i < stored.columnPositions().length && (i + 1) * COLUMNS <= stored.columns().length; i++) {
+			this.columns.put(stored.columnPositions()[i], Arrays.copyOfRange(stored.columns(), i * COLUMNS, (i + 1) * COLUMNS));
 		}
 
 		if (stored.structuresVersion() == STRUCTURES_VERSION) {
@@ -81,7 +89,18 @@ public class WorldAtlas {
 			markers.add(entry.getValue());
 		}
 
-		return new WorldAtlas.Stored(List.copyOf(this.palette), positions, packed, structurePositions, markers, this.structuresChecked.toLongArray(), STRUCTURES_VERSION);
+		long[] columnPositions = new long[this.columns.size()];
+		int[] columnData = new int[this.columns.size() * COLUMNS];
+		int k = 0;
+		for (Long2ObjectMap.Entry<int[]> entry : this.columns.long2ObjectEntrySet()) {
+			columnPositions[k] = entry.getLongKey();
+			System.arraycopy(entry.getValue(), 0, columnData, k * COLUMNS, COLUMNS);
+			k++;
+		}
+
+		return new WorldAtlas.Stored(
+			List.copyOf(this.palette), positions, packed, structurePositions, markers, this.structuresChecked.toLongArray(), STRUCTURES_VERSION, columnPositions, columnData
+		);
 	}
 
 	public List<String> getPalette() {
@@ -104,6 +123,14 @@ public class WorldAtlas {
 
 	public void setStructureMarker(final long pos, final String marker) {
 		this.structureMarkers.put(pos, marker);
+	}
+
+	public int @Nullable [] getColumns(final long pos) {
+		return this.columns.get(pos);
+	}
+
+	public boolean setColumns(final long pos, final int[] surveyed) {
+		return !Arrays.equals(this.columns.put(pos, surveyed), surveyed);
 	}
 
 	public boolean areStructuresChecked(final long pos) {
@@ -142,7 +169,9 @@ public class WorldAtlas {
 		long[] structurePositions,
 		List<String> structureMarkers,
 		long[] structuresChecked,
-		int structuresVersion
+		int structuresVersion,
+		long[] columnPositions,
+		int[] columns
 	) {
 	}
 }

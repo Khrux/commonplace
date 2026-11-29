@@ -130,7 +130,7 @@ public class HandbookScreen extends Screen {
 	@Override
 	public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
 		super.extractBackground(graphics, mouseX, mouseY, a);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, this.tab == HandbookTab.ENDER ? ENDER_BOOK_LOCATION : this.tab == HandbookTab.ATLAS ? ATLAS_BOOK_LOCATION : BOOK_LOCATION, this.left, this.top, 0.0F, 0.0F, WIDTH, HEIGHT, WIDTH, HEIGHT);
+		graphics.blit(RenderPipelines.GUI_TEXTURED, this.tab == HandbookTab.ENDER ? ENDER_BOOK_LOCATION : this.tab == HandbookTab.ATLAS && AtlasMap.usesInk() ? ATLAS_BOOK_LOCATION : BOOK_LOCATION, this.left, this.top, 0.0F, 0.0F, WIDTH, HEIGHT, WIDTH, HEIGHT);
 		graphics.blit(RenderPipelines.GUI_TEXTURED, COVER_LOCATION, this.left, this.top, 0.0F, 0.0F, WIDTH, HEIGHT, WIDTH, HEIGHT, HandbookItem.getColor(this.minecraft.player));
 		extractPageEdges(graphics, this.left, this.top, this.tab);
 		if (this.ender != null) {

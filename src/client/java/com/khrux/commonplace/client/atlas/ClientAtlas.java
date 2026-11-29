@@ -1,14 +1,19 @@
 package com.khrux.commonplace.client.atlas;
 
+import com.khrux.commonplace.network.protocol.AtlasColumnsPayload;
 import com.khrux.commonplace.network.protocol.AtlasTilesPayload;
 import com.khrux.commonplace.world.level.atlas.AtlasMarker;
+import com.khrux.commonplace.world.level.atlas.MapColumn;
 import com.khrux.commonplace.world.level.atlas.WorldAtlas;
 import it.unimi.dsi.fastutil.longs.Long2IntMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.ChunkPos;
 import org.jspecify.annotations.Nullable;
@@ -17,6 +22,8 @@ public class ClientAtlas {
 	private final Long2IntMap tiles = new Long2IntOpenHashMap();
 	private final List<String> palette = new ArrayList<>();
 	private final Long2ObjectMap<String> structures = new Long2ObjectOpenHashMap<>();
+	private final Map<Long, int[]> columns = new ConcurrentHashMap<>();
+	private final InkTiles inkTiles = new InkTiles(this);
 	private List<AtlasMarker> markers = List.of();
 	private int version;
 
@@ -41,6 +48,27 @@ public class ClientAtlas {
 		}
 
 		this.version++;
+	}
+
+	public void receiveColumns(final AtlasColumnsPayload payload) {
+		if (payload.reset()) {
+			this.columns.clear();
+			this.inkTiles.clear();
+		}
+
+		for (int i = 0; i < payload.positions().length; i++) {
+			this.columns.put(payload.positions()[i], Arrays.copyOfRange(payload.columns(), i * WorldAtlas.COLUMNS, (i + 1) * WorldAtlas.COLUMNS));
+			this.inkTiles.changed(ChunkPos.unpack(payload.positions()[i]));
+		}
+	}
+
+	public int getColumn(final int x, final int z) {
+		int[] chunk = this.columns.get(ChunkPos.pack(x >> 4, z >> 4));
+		return chunk == null ? MapColumn.UNKNOWN : chunk[(x & 15) + (z & 15) * 16];
+	}
+
+	public InkTiles inkTiles() {
+		return this.inkTiles;
 	}
 
 	public int getVersion() {

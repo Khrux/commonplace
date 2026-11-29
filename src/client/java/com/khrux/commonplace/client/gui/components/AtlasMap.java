@@ -1,16 +1,20 @@
 package com.khrux.commonplace.client.gui.components;
 
 import com.khrux.commonplace.Commonplace;
+import com.khrux.commonplace.CommonplaceConfig;
 import com.khrux.commonplace.client.ClientHandbook;
 import com.khrux.commonplace.client.ClientSheen;
 import com.khrux.commonplace.client.atlas.AtlasTextures;
 import com.khrux.commonplace.client.atlas.AtlasTileRenderer;
 import com.khrux.commonplace.client.atlas.ClientAtlas;
+import com.khrux.commonplace.client.atlas.InkMap;
+import com.khrux.commonplace.client.atlas.InkTiles;
 import com.khrux.commonplace.client.gui.screens.RecipesPage;
 import com.khrux.commonplace.client.renderer.InkMasks;
 import com.khrux.commonplace.network.protocol.PlaceAtlasMarkerPayload;
 import com.khrux.commonplace.network.protocol.RemoveAtlasMarkerPayload;
 import com.khrux.commonplace.world.level.atlas.AtlasMarker;
+import com.khrux.commonplace.world.level.atlas.MapColumn;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import it.unimi.dsi.fastutil.longs.Long2IntMap;
@@ -33,6 +37,7 @@ import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import org.jspecify.annotations.Nullable;
 
 public class AtlasMap extends AbstractWidget {
@@ -62,25 +67,42 @@ public class AtlasMap extends AbstractWidget {
 	private static final int CARD_EDGE = 0xFF8A5F38;
 	private static final int HIGHLIGHT = 0x303F2A1C;
 	private static final int HINT_COLOR = 0x903F2A1C;
+	private static final Identifier PENCIL_LOCATION = Commonplace.id("textures/gui/atlas/colour_pencil.png");
+	private static final int PENCIL_WIDTH = 7;
+	private static final int PENCIL_HEIGHT = 20;
+	private static final int SLIDER_WIDTH = 44;
+	private static final int SLIDER_HEIGHT = 26;
+	private static final int SLIDER_MARGIN = 4;
+	private static final int TRACK_INSET = 6;
+	private static final int TRACK_INK = 0x2A1A10;
+	private static final int TRACK_COLOUR = 0xCC462C;
+	private static final int SEA_LEVEL = 63;
 	private static int subtile = 4;
 	private static @Nullable DynamicTexture raster;
 	private static AtlasMap.@Nullable RasterKey rasterKey;
 	private double centerX;
-	private double centerZ;
+	private double centerRow;
 	private @Nullable EditBox label;
 	private @Nullable AtlasMarker removing;
 	private int cardX;
 	private int cardY;
 	private int markerX;
 	private int markerZ;
+	private final boolean ink;
+	private boolean sliding;
 
 	public AtlasMap(final int x, final int y, final int width, final int height) {
 		super(x, y, width, height, Component.translatable("commonplace.tab.atlas"));
 		Player player = Minecraft.getInstance().player;
+		this.ink = usesInk();
 		this.centerX = player.getX();
-		this.centerZ = player.getZ();
+		this.centerRow = this.ink ? InkMap.getV(player.getZ(), player.getY()) : player.getZ();
 		AtlasTextures.reload(Minecraft.getInstance().getResourceManager());
 		rasterKey = null;
+	}
+
+	public static boolean usesInk() {
+		return CommonplaceConfig.get().mapStyle == CommonplaceConfig.MapStyle.INK && Minecraft.getInstance().level.dimension() == Level.OVERWORLD;
 	}
 
 	private double blocksPerPixel() {
@@ -89,9 +111,14 @@ public class AtlasMap extends AbstractWidget {
 
 	@Override
 	protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+		if (this.ink) {
+			this.extractInkMap(graphics, mouseX, mouseY, a);
+			return;
+		}
+
 		double scale = this.blocksPerPixel();
 		double leftBlock = this.centerX - this.width / 2.0 * scale;
-		double topBlock = this.centerZ - this.height / 2.0 * scale;
+		double topBlock = this.centerRow - this.height / 2.0 * scale;
 		int minChunkX = Mth.floor(leftBlock / 16.0) - 1;
 		int minChunkZ = Mth.floor(topBlock / 16.0) - 1;
 		int maxChunkX = Mth.floor((leftBlock + this.width * scale) / 16.0) + 1;
@@ -111,9 +138,17 @@ public class AtlasMap extends AbstractWidget {
 		graphics.blit(
 			RenderPipelines.GUI_TEXTURED, RASTER_LOCATION, this.getX(), this.getY(), 0.0F, 0.0F, this.width, this.height, this.width * key.guiScale(), this.height * key.guiScale(), this.width * key.guiScale(), this.height * key.guiScale()
 		);
+		this.extractOverlays(graphics, leftBlock, topBlock, scale, mouseX, mouseY, a);
+	}
+
+	private void extractOverlays(final GuiGraphicsExtractor graphics, final double leftBlock, final double topBlock, final double scale, final int mouseX, final int mouseY, final float a) {
 		this.extractStructureMarkers(graphics, leftBlock, topBlock, scale);
 		AtlasMarker hovered = this.extractMarkers(graphics, leftBlock, topBlock, scale, mouseX, mouseY);
 		this.extractPlayer(graphics, leftBlock, topBlock, scale);
+		if (this.ink) {
+			this.extractSlider(graphics, mouseX, mouseY);
+		}
+
 		graphics.disableScissor();
 		if (this.label != null) {
 			this.extractPlaceCard(graphics, mouseX, mouseY, a);
@@ -122,6 +157,197 @@ public class AtlasMap extends AbstractWidget {
 		} else if (hovered != null) {
 			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, markerName(hovered), mouseX, mouseY);
 		}
+	}
+
+	private void extractInkMap(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+		double scale = this.blocksPerPixel();
+		double leftBlock = this.centerX - this.width / 2.0 * scale;
+		double topRow = this.centerRow - this.height / 2.0 * scale;
+		int guiScale = Minecraft.getInstance().getWindow().getGuiScale();
+		InkTiles tiles = ClientHandbook.get().atlas().inkTiles();
+		this.rasterizeInk(tiles, leftBlock, topRow, scale, guiScale, InkTiles.getLevel(guiScale / scale));
+		graphics.enableScissor(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height);
+		graphics.blit(
+			RenderPipelines.GUI_TEXTURED, RASTER_LOCATION, this.getX(), this.getY(), 0.0F, 0.0F, this.width, this.height, this.width * guiScale, this.height * guiScale, this.width * guiScale, this.height * guiScale
+		);
+		this.extractOverlays(graphics, leftBlock, topRow, scale, mouseX, mouseY, a);
+	}
+
+	private void rasterizeInk(final InkTiles tiles, final double leftBlock, final double topRow, final double scale, final int guiScale, final int level) {
+		int imageWidth = this.width * guiScale;
+		int imageHeight = this.height * guiScale;
+		this.ensureRaster(imageWidth, imageHeight);
+		double tileScale = InkTiles.getScale(level);
+		double step = scale / guiScale * tileScale;
+		double originX = leftBlock * tileScale + step * 0.5 - 0.5;
+		double originY = topRow * tileScale + step * 0.5 - 0.5;
+		int minTileX = Mth.floor(originX / InkTiles.SIZE);
+		int minTileY = Mth.floor(originY / InkTiles.SIZE);
+		int maxTileX = Mth.floor((originX + step * imageWidth + 1.0) / InkTiles.SIZE);
+		int maxTileY = Mth.floor((originY + step * imageHeight + 1.0) / InkTiles.SIZE);
+		int columns = maxTileX - minTileX + 1;
+		InkTiles.Pixels[] visible = new InkTiles.Pixels[columns * (maxTileY - minTileY + 1)];
+		for (int tileY = minTileY; tileY <= maxTileY; tileY++) {
+			for (int tileX = minTileX; tileX <= maxTileX; tileX++) {
+				visible[tileX - minTileX + (tileY - minTileY) * columns] = tiles.get(level, tileX, tileY);
+			}
+		}
+
+		AtlasMap.RasterKey key = new AtlasMap.RasterKey(
+			"ink", Double.hashCode(leftBlock), Double.hashCode(topRow), level, Float.floatToIntBits(CommonplaceConfig.get().mapColour), 0, 0, subtile, tiles.getVersion(), 0, 0, guiScale
+		);
+		if (key.equals(rasterKey)) {
+			return;
+		}
+
+		rasterKey = key;
+		float colour = CommonplaceConfig.get().mapColour / CommonplaceConfig.MAX_MAP_COLOUR;
+		NativeImage image = raster.getPixels();
+		int[] samples = new int[4];
+		for (int py = 0; py < imageHeight; py++) {
+			double y = originY + py * step;
+			int y0 = Mth.floor(y);
+			float fy = (float)(y - y0);
+			for (int px = 0; px < imageWidth; px++) {
+				double x = originX + px * step;
+				int x0 = Mth.floor(x);
+				float fx = (float)(x - x0);
+				samples[0] = sample(visible, columns, minTileX, minTileY, x0, y0, colour);
+				samples[1] = sample(visible, columns, minTileX, minTileY, x0 + 1, y0, colour);
+				samples[2] = sample(visible, columns, minTileX, minTileY, x0, y0 + 1, colour);
+				samples[3] = sample(visible, columns, minTileX, minTileY, x0 + 1, y0 + 1, colour);
+				image.setPixel(px, py, bilinear(samples, fx, fy));
+			}
+		}
+
+		raster.upload();
+	}
+
+	private static int sample(final InkTiles.Pixels[] visible, final int columns, final int minTileX, final int minTileY, final int x, final int y, final float colour) {
+		int tileX = Math.floorDiv(x, InkTiles.SIZE);
+		int tileY = Math.floorDiv(y, InkTiles.SIZE);
+		int index = tileX - minTileX + (tileY - minTileY) * columns;
+		if (tileX < minTileX || tileX - minTileX >= columns || index < 0 || index >= visible.length || visible[index] == null) {
+			return 0;
+		}
+
+		int i = Math.floorMod(x, InkTiles.SIZE) + Math.floorMod(y, InkTiles.SIZE) * InkTiles.SIZE;
+		return mixLayers(visible[index].plain()[i], visible[index].coloured()[i], colour);
+	}
+
+	private static int mixLayers(final int plain, final int coloured, final float colour) {
+		float plainWeight = ARGB.alpha(plain) * (1.0F - colour);
+		float colouredWeight = ARGB.alpha(coloured) * colour;
+		float alpha = plainWeight + colouredWeight;
+		if (alpha <= 0.0F) {
+			return 0;
+		}
+
+		return ARGB.color(
+			Math.round(alpha),
+			Math.round((ARGB.red(plain) * plainWeight + ARGB.red(coloured) * colouredWeight) / alpha),
+			Math.round((ARGB.green(plain) * plainWeight + ARGB.green(coloured) * colouredWeight) / alpha),
+			Math.round((ARGB.blue(plain) * plainWeight + ARGB.blue(coloured) * colouredWeight) / alpha)
+		);
+	}
+
+	private static int bilinear(final int[] samples, final float fx, final float fy) {
+		float[] weights = {(1.0F - fx) * (1.0F - fy), fx * (1.0F - fy), (1.0F - fx) * fy, fx * fy};
+		float alpha = 0.0F;
+		float red = 0.0F;
+		float green = 0.0F;
+		float blue = 0.0F;
+		for (int i = 0; i < 4; i++) {
+			float weight = ARGB.alpha(samples[i]) * weights[i];
+			alpha += weight;
+			red += ARGB.red(samples[i]) * weight;
+			green += ARGB.green(samples[i]) * weight;
+			blue += ARGB.blue(samples[i]) * weight;
+		}
+
+		if (alpha <= 0.0F) {
+			return 0;
+		}
+
+		return ARGB.color(Math.round(alpha), Math.round(red / alpha), Math.round(green / alpha), Math.round(blue / alpha));
+	}
+
+	private void ensureRaster(final int imageWidth, final int imageHeight) {
+		if (raster == null || raster.getPixels().getWidth() != imageWidth || raster.getPixels().getHeight() != imageHeight) {
+			if (raster != null) {
+				Minecraft.getInstance().getTextureManager().release(RASTER_LOCATION);
+			}
+
+			raster = new DynamicTexture(RASTER_LOCATION::toString, imageWidth, imageHeight, true);
+			Minecraft.getInstance().getTextureManager().register(RASTER_LOCATION, raster);
+			rasterKey = null;
+		}
+	}
+
+	private int getSliderX() {
+		return this.getX() + this.width - SLIDER_WIDTH - SLIDER_MARGIN;
+	}
+
+	private int getSliderY() {
+		return this.getY() + this.height - SLIDER_HEIGHT - SLIDER_MARGIN;
+	}
+
+	private boolean isOverSlider(final double mouseX, final double mouseY) {
+		return this.ink && mouseX >= this.getSliderX() && mouseY >= this.getSliderY() && mouseX < this.getSliderX() + SLIDER_WIDTH && mouseY < this.getSliderY() + SLIDER_HEIGHT;
+	}
+
+	private void slide(final double mouseX) {
+		float position = (float)Mth.clamp((mouseX - this.getSliderX() - TRACK_INSET) / (SLIDER_WIDTH - TRACK_INSET * 2), 0.0, 1.0);
+		CommonplaceConfig.get().mapColour = Math.round(position * 30.0F) / 100.0F;
+	}
+
+	private void extractSlider(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+		int x = this.getSliderX();
+		int y = this.getSliderY();
+		graphics.fill(x, y + 8, x + SLIDER_WIDTH, y + SLIDER_HEIGHT, CARD_EDGE);
+		graphics.fill(x + 1, y + 9, x + SLIDER_WIDTH - 1, y + SLIDER_HEIGHT - 1, CARD_FILL);
+		int trackY = y + SLIDER_HEIGHT - 8;
+		int trackWidth = SLIDER_WIDTH - TRACK_INSET * 2;
+		for (int i = 0; i <= trackWidth; i++) {
+			int color = ARGB.opaque(ARGB.srgbLerp((float)i / trackWidth, TRACK_INK, TRACK_COLOUR));
+			int wobble = (i * 7 + 3) % 11 == 0 ? 1 : 0;
+			graphics.fill(x + TRACK_INSET + i, trackY + wobble, x + TRACK_INSET + i + 1, trackY + 1 + wobble, color);
+		}
+
+		graphics.fill(x + TRACK_INSET, trackY - 2, x + TRACK_INSET + 1, trackY + 3, ARGB.opaque(TRACK_INK));
+		graphics.fill(x + TRACK_INSET + trackWidth, trackY - 2, x + TRACK_INSET + trackWidth + 1, trackY + 3, ARGB.opaque(TRACK_COLOUR));
+		float position = CommonplaceConfig.get().mapColour / CommonplaceConfig.MAX_MAP_COLOUR;
+		int tipX = x + TRACK_INSET + Math.round(position * trackWidth);
+		graphics.blit(RenderPipelines.GUI_TEXTURED, PENCIL_LOCATION, tipX - PENCIL_WIDTH / 2, trackY - PENCIL_HEIGHT + 1, 0.0F, 0.0F, PENCIL_WIDTH, PENCIL_HEIGHT, PENCIL_WIDTH, PENCIL_HEIGHT);
+		if (this.sliding || this.isOverSlider(mouseX, mouseY) && this.label == null && this.removing == null) {
+			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.translatable("commonplace.atlas.colour", Math.round(CommonplaceConfig.get().mapColour * 100.0F)), mouseX, mouseY);
+		}
+	}
+
+	private double getGroundY(final double x, final double z) {
+		int column = ClientHandbook.get().atlas().getColumn(Mth.floor(x), Mth.floor(z));
+		return column == MapColumn.UNKNOWN ? SEA_LEVEL : MapColumn.getTopY(column) + 1;
+	}
+
+	private double getRow(final double x, final double z, final double y) {
+		return this.ink ? InkMap.getV(z, y) : z;
+	}
+
+	private double getRow(final double x, final double z) {
+		return this.ink ? InkMap.getV(z, this.getGroundY(x, z)) : z;
+	}
+
+	private double getBlockZ(final double x, final double row) {
+		if (!this.ink) {
+			return row;
+		}
+
+		double z = InkMap.getZ(row, SEA_LEVEL);
+		for (int i = 0; i < 4; i++) {
+			z = InkMap.getZ(row, this.getGroundY(x, z));
+		}
+
+		return z;
 	}
 
 	private void rasterize(final AtlasMap.RasterKey key) {
@@ -280,7 +506,7 @@ public class AtlasMap extends AbstractWidget {
 
 			ChunkPos chunk = ChunkPos.unpack(entry.getLongKey());
 			int x = (int)Math.round(this.getX() + (chunk.getMiddleBlockX() - leftBlock) / scale) + marker.offsetX();
-			int y = (int)Math.round(this.getY() + (chunk.getMiddleBlockZ() - topBlock) / scale) + marker.offsetY();
+			int y = (int)Math.round(this.getY() + (this.getRow(chunk.getMiddleBlockX(), chunk.getMiddleBlockZ()) - topBlock) / scale) + marker.offsetY();
 			graphics.blit(RenderPipelines.GUI_TEXTURED, marker.texture(), x, y, 0.0F, 0.0F, marker.width(), marker.height(), marker.textureWidth(), marker.textureHeight());
 		}
 	}
@@ -291,7 +517,7 @@ public class AtlasMap extends AbstractWidget {
 		AtlasMarker hovered = null;
 		for (AtlasMarker marker : ClientHandbook.get().atlas().getMarkers()) {
 			int x = (int)Math.round(this.getX() + (marker.x() + 0.5 - leftBlock) / scale) - marker.type().getAnchorX();
-			int y = (int)Math.round(this.getY() + (marker.z() + 0.5 - topBlock) / scale) - marker.type().getAnchorY();
+			int y = (int)Math.round(this.getY() + (this.getRow(marker.x() + 0.5, marker.z() + 0.5) - topBlock) / scale) - marker.type().getAnchorY();
 			graphics.blit(RenderPipelines.GUI_TEXTURED, marker.type().getTexture(), x, y, 0.0F, 0.0F, MARKER_TEXTURE_SIZE, MARKER_TEXTURE_SIZE, MARKER_TEXTURE_SIZE, MARKER_TEXTURE_SIZE);
 			graphics.blit(RenderPipelines.GUI_TEXTURED, marker.type().getAccentTexture(), x, y, 0.0F, 0.0F, MARKER_TEXTURE_SIZE, MARKER_TEXTURE_SIZE, MARKER_TEXTURE_SIZE, MARKER_TEXTURE_SIZE, marker.type().getAccentColor());
 			x += MARKER_PADDING;
@@ -360,10 +586,10 @@ public class AtlasMap extends AbstractWidget {
 	private @Nullable AtlasMarker markerAt(final double mouseX, final double mouseY) {
 		double scale = this.blocksPerPixel();
 		double leftBlock = this.centerX - this.width / 2.0 * scale;
-		double topBlock = this.centerZ - this.height / 2.0 * scale;
+		double topBlock = this.centerRow - this.height / 2.0 * scale;
 		for (AtlasMarker marker : ClientHandbook.get().atlas().getMarkers().reversed()) {
 			double x = this.getX() + (marker.x() + 0.5 - leftBlock) / scale - marker.type().getAnchorX() + MARKER_PADDING;
-			double y = this.getY() + (marker.z() + 0.5 - topBlock) / scale - marker.type().getAnchorY() + MARKER_PADDING;
+			double y = this.getY() + (this.getRow(marker.x() + 0.5, marker.z() + 0.5) - topBlock) / scale - marker.type().getAnchorY() + MARKER_PADDING;
 			if (mouseX >= x && mouseY >= y && mouseX < x + MARKER_SIZE && mouseY < y + MARKER_SIZE) {
 				return marker;
 			}
@@ -380,6 +606,12 @@ public class AtlasMap extends AbstractWidget {
 		}
 
 		if (this.label != null && this.clickPlaceCard(event)) {
+			return true;
+		}
+
+		if (this.label == null && this.removing == null && event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.isOverSlider(event.x(), event.y())) {
+			this.sliding = true;
+			this.slide(event.x());
 			return true;
 		}
 
@@ -403,7 +635,7 @@ public class AtlasMap extends AbstractWidget {
 
 		double scale = this.blocksPerPixel();
 		this.markerX = Mth.floor(this.centerX + (event.x() - this.getX() - this.width / 2.0) * scale);
-		this.markerZ = Mth.floor(this.centerZ + (event.y() - this.getY() - this.height / 2.0) * scale);
+		this.markerZ = Mth.floor(this.getBlockZ(this.markerX + 0.5, this.centerRow + (event.y() - this.getY() - this.height / 2.0) * scale));
 		this.openCard((int)event.x(), (int)event.y(), CARD_WIDTH, CARD_HEIGHT);
 		this.label = new EditBox(Minecraft.getInstance().font, this.cardX + 5, this.cardY + 5, CARD_WIDTH - 10, 10, Component.translatable("commonplace.atlas.label"));
 		this.label.setMaxLength(AtlasMarker.MAX_LABEL_LENGTH);
@@ -455,7 +687,7 @@ public class AtlasMap extends AbstractWidget {
 	private void extractPlayer(final GuiGraphicsExtractor graphics, final double leftBlock, final double topBlock, final double scale) {
 		Player player = Minecraft.getInstance().player;
 		float x = (float)(this.getX() + (player.getX() - leftBlock) / scale);
-		float y = (float)(this.getY() + (player.getZ() - topBlock) / scale);
+		float y = (float)(this.getY() + (this.getRow(player.getX(), player.getZ(), player.getY()) - topBlock) / scale);
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(x, y);
 		graphics.pose().rotate((float)Math.toRadians(player.getYRot() + 180.0F));
@@ -464,13 +696,29 @@ public class AtlasMap extends AbstractWidget {
 	}
 
 	@Override
+	public boolean mouseReleased(final MouseButtonEvent event) {
+		if (this.sliding) {
+			this.sliding = false;
+			CommonplaceConfig.get().save();
+			return true;
+		}
+
+		return super.mouseReleased(event);
+	}
+
+	@Override
 	protected void onDrag(final MouseButtonEvent event, final double dx, final double dy) {
+		if (this.sliding) {
+			this.slide(event.x());
+			return;
+		}
+
 		if (this.label != null || this.removing != null) {
 			return;
 		}
 
 		this.centerX -= dx * this.blocksPerPixel();
-		this.centerZ -= dy * this.blocksPerPixel();
+		this.centerRow -= dy * this.blocksPerPixel();
 	}
 
 	@Override

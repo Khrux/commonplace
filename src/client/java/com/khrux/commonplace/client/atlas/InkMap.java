@@ -7,9 +7,9 @@ public class InkMap {
 	private static final double SIN = Math.sin(PITCH);
 	private static final double COS = Math.cos(PITCH);
 	private static final int SEA_LEVEL = 63;
-	private static final int MARGIN_NORTH = 48;
-	private static final int MARGIN_SOUTH = 160;
-	private static final int SHADOW_REACH = 24;
+	public static final int MARGIN_NORTH = 48;
+	public static final int MARGIN_SOUTH = 160;
+	public static final int SHADOW_REACH = 24;
 	private static final double SUN_NORTH = 0.7;
 	private static final double SUN_RISE = 0.5;
 	private static final int SAMPLES = 3;
@@ -17,7 +17,6 @@ public class InkMap {
 	private static final double THICK_DEPTH = 4.0;
 	private static final double JITTER = 1.1;
 	private static final int SHORE_REACH = 12;
-	public static final float NO_COLOUR = 0.0F;
 	public static final float COLOUR = 0.3F;
 	private static final float WASH = 0.12F;
 	private static final int SEPIA_DARK = 0x2A1A10;
@@ -31,7 +30,6 @@ public class InkMap {
 	private static final byte TOP = 1;
 	private static final byte SIDE = 2;
 	private final InkMap.Survey survey;
-	private final float saturation;
 	private float crownDepth;
 	private final int[] palette;
 	private final double left;
@@ -62,9 +60,8 @@ public class InkMap {
 	private final float[] hitY;
 	private final int[] cell;
 
-	private InkMap(final InkMap.Survey survey, final float saturation, final int[] palette, final double left, final double top, final double outScale, final int outWidth, final int outHeight) {
+	private InkMap(final InkMap.Survey survey, final int[] palette, final double left, final double top, final double outScale, final int outWidth, final int outHeight) {
 		this.survey = survey;
-		this.saturation = saturation;
 		this.palette = palette;
 		this.left = left;
 		this.top = top;
@@ -97,15 +94,37 @@ public class InkMap {
 	}
 
 	public static void render(
-		final InkMap.Survey survey, final InkMap.Ink ink, final float saturation, final int[] palette, final double left, final double top, final double scale, final int width, final int height, final int[] out
+		final InkMap.Survey survey,
+		final InkMap.Ink ink,
+		final int[] palette,
+		final double left,
+		final double top,
+		final double scale,
+		final int width,
+		final int height,
+		final int[] plain,
+		final int[] coloured
 	) {
-		InkMap map = new InkMap(survey, saturation, palette, left, top, scale, width, height);
+		InkMap map = new InkMap(survey, palette, left, top, scale, width, height);
 		map.load();
 		map.project();
-		int[] canvas = new int[map.width * map.height];
+		long[] canvas = new long[map.width * map.height];
 		map.draw(ink, canvas);
 		map.drawCrowns(ink, canvas);
-		downsample(canvas, map.width, out, width, height);
+		downsample(canvas, map.width, 0, plain, width, height);
+		downsample(canvas, map.width, 32, coloured, width, height);
+	}
+
+	public static boolean reaches(final double left, final double top, final double scale, final int width, final int height, final int chunkX, final int chunkZ) {
+		double minX = Math.floor(left) - SHADOW_REACH - 1;
+		double maxX = Math.ceil(left + width / scale) + 2;
+		double minZ = Math.floor(top / SIN) - MARGIN_NORTH;
+		double maxZ = Math.ceil((top + height / scale) / SIN) + MARGIN_SOUTH;
+		return chunkX * 16 + 15 >= minX && chunkX * 16 <= maxX && chunkZ * 16 + 15 >= minZ && chunkZ * 16 <= maxZ;
+	}
+
+	public static double getZ(final double v, final double y) {
+		return (v + (y - SEA_LEVEL) * COS) / SIN;
 	}
 
 	public static double getV(final double z, final double y) {
@@ -532,7 +551,7 @@ public class InkMap {
 		}
 	}
 
-	private void draw(final InkMap.Ink ink, final int[] canvas) {
+	private void draw(final InkMap.Ink ink, final long[] canvas) {
 		for (int sy = 0; sy < this.height; sy++) {
 			for (int sx = 0; sx < this.width; sx++) {
 				int i = sx + sy * this.width;
@@ -563,12 +582,20 @@ public class InkMap {
 		return 0.9 + 0.06 * smooth(x * 0.8, y * 0.8, 61) + 0.04 * hash((int)Math.floor(x * 2.0), (int)Math.floor(y * 2.0), 67);
 	}
 
-	private int compose(final int ink, final int tint, final float amount, final float washAmount) {
+	private static long compose(final int ink, final int tint, final float amount, final float washAmount) {
+		return (long)compose(ink, tint, amount, washAmount, COLOUR) << 32 | compose(ink, tint, amount, washAmount, 0.0F) & 0xFFFFFFFFL;
+	}
+
+	private static int compose(final int ink, final int tint, final float amount, final float washAmount, final float saturation) {
 		float luminance = ((tint >> 16 & 255) * 0.299F + (tint >> 8 & 255) * 0.587F + (tint & 255) * 0.114F) / 255.0F;
 		int wash = lerp(SEPIA_DARK, SEPIA_LIGHT, 0.35F + 0.65F * luminance);
-		float fill = washAmount + this.saturation;
+		float fill = washAmount + saturation;
 		float alpha = amount + fill * (1.0F - amount);
-		int color = lerp(lerp(wash, tint, this.saturation / fill), ink, amount / alpha);
+		if (alpha <= 0.0F) {
+			return 0;
+		}
+
+		int color = lerp(lerp(wash, tint, saturation / fill), ink, amount / alpha);
 		return Math.round(alpha * 255.0F) << 24 | color;
 	}
 
@@ -787,7 +814,7 @@ public class InkMap {
 		return lit ? 0.0 : strokes(x, y, HATCH, 2.0, 15, 0.7) * 0.5;
 	}
 
-	private void drawCrowns(final InkMap.Ink ink, final int[] canvas) {
+	private void drawCrowns(final InkMap.Ink ink, final long[] canvas) {
 		int size = Math.max(3, (int)Math.ceil(7.0 / this.outScale));
 		double radius = Math.max(2.0 * this.outScale, 3.8) * SAMPLES;
 		java.util.List<double[]> vines = new java.util.ArrayList<>();
@@ -855,13 +882,13 @@ public class InkMap {
 		}
 	}
 
-	private void paint(final int[] canvas, final int i, final int color) {
+	private void paint(final long[] canvas, final int i, final long color) {
 		if (this.face[i] == 0 || this.depth[i] > this.crownDepth - 1.5F) {
 			canvas[i] = color;
 		}
 	}
 
-	private void drawConifer(final int[] canvas, final int color, final int tint, final double cx, final double apex, final double base, final double trunk, final double radius, final int seedX, final int seedZ) {
+	private void drawConifer(final long[] canvas, final int color, final int tint, final double cx, final double apex, final double base, final double trunk, final double radius, final int seedX, final int seedZ) {
 		int tiers = 3 + (int)((base - apex) / (radius * 1.1));
 		tiers = Math.min(tiers, 7);
 		double height = base - apex;
@@ -915,7 +942,7 @@ public class InkMap {
 		}
 	}
 
-	private void drawVines(final int[] canvas, final int color, final int tint, final double cx, final double cy, final double radius, final double trunk, final int seedX, final int seedZ) {
+	private void drawVines(final long[] canvas, final int color, final int tint, final double cx, final double cy, final double radius, final double trunk, final int seedX, final int seedZ) {
 		int count = 3 + (int)(hash(seedX, seedZ, 241) * 4.0);
 		for (int v = 0; v < count; v++) {
 			double offset = (hash(seedX + v, seedZ, 251) - 0.5) * 1.6 * radius;
@@ -929,14 +956,14 @@ public class InkMap {
 					double d = Math.abs(sx + 0.5 - vx) / SAMPLES;
 					double amount = Math.min(1.0, (0.45 * (1.0 - t * 0.6) - d) * 3.0);
 					if (amount > 0.0) {
-						this.paint(canvas, sx + sy * this.width, this.compose(color, tint, (float)(amount * 0.9), WASH));
+						this.paint(canvas, sx + sy * this.width, compose(color, tint, (float)(amount * 0.9), WASH));
 					}
 				}
 			}
 		}
 	}
 
-	private void drawCrown(final int[] canvas, final int color, final int tint, final double cx, final double cy, final double trunk, final double radius, final int seedX, final int seedZ) {
+	private void drawCrown(final long[] canvas, final int color, final int tint, final double cx, final double cy, final double trunk, final double radius, final int seedX, final int seedZ) {
 		double phase = hash(seedX, seedZ, 47) * Math.PI * 2.0;
 		int count = 6 + (int)(hash(seedX, seedZ, 53) * 4.0);
 		double[] lobeX = new double[count + 1];
@@ -1265,7 +1292,7 @@ public class InkMap {
 		return Math.sqrt(ex * ex + ey * ey);
 	}
 
-	private static void downsample(final int[] canvas, final int canvasWidth, final int[] out, final int width, final int height) {
+	private static void downsample(final long[] canvas, final int canvasWidth, final int shift, final int[] out, final int width, final int height) {
 		for (int y = 0; y < height; y++) {
 			for (int x = 0; x < width; x++) {
 				float alpha = 0.0F;
@@ -1274,7 +1301,7 @@ public class InkMap {
 				float b = 0.0F;
 				for (int sy = 0; sy < SAMPLES; sy++) {
 					for (int sx = 0; sx < SAMPLES; sx++) {
-						int c = canvas[x * SAMPLES + sx + (y * SAMPLES + sy) * canvasWidth];
+						int c = (int)(canvas[x * SAMPLES + sx + (y * SAMPLES + sy) * canvasWidth] >>> shift);
 						float a = (c >>> 24) / 255.0F;
 						alpha += a;
 						r += (c >> 16 & 255) * a;
@@ -1304,7 +1331,7 @@ public class InkMap {
 		return ((h ^ h >>> 16) & 0xFFFFFF) / 16777216.0F;
 	}
 
-	private static double smooth(final double x, final double y, final int salt) {
+	static double smooth(final double x, final double y, final int salt) {
 		int ix = (int)Math.floor(x);
 		int iy = (int)Math.floor(y);
 		double fx = x - ix;

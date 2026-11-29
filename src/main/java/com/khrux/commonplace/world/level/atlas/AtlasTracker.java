@@ -1,5 +1,6 @@
 package com.khrux.commonplace.world.level.atlas;
 
+import com.khrux.commonplace.network.protocol.AtlasColumnsPayload;
 import com.khrux.commonplace.network.protocol.AtlasMarkersPayload;
 import com.khrux.commonplace.network.protocol.AtlasTilesPayload;
 import com.khrux.commonplace.network.protocol.PlaceAtlasMarkerPayload;
@@ -36,11 +37,14 @@ public class AtlasTracker {
 	private static final int RADIUS = 6;
 	private static final int INTERVAL = 10;
 	private static final int MAX_MARKERS = 256;
+	private static final int RESURVEY_INTERVAL = 100;
+	private static final int RESURVEY_RADIUS = 1;
 	private static final Set<UUID> RESPAWNED = new HashSet<>();
 	private static AtlasStructures structures = AtlasStructures.EMPTY;
 
 	public static void bootstrap() {
 		PayloadTypeRegistry.clientboundPlay().register(AtlasTilesPayload.TYPE, AtlasTilesPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(AtlasColumnsPayload.TYPE, AtlasColumnsPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AtlasMarkersPayload.TYPE, AtlasMarkersPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(PlaceAtlasMarkerPayload.TYPE, PlaceAtlasMarkerPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(RemoveAtlasMarkerPayload.TYPE, RemoveAtlasMarkerPayload.STREAM_CODEC);
@@ -92,6 +96,9 @@ public class AtlasTracker {
 		LongArrayList positions = new LongArrayList();
 		IntArrayList tiles = new IntArrayList();
 		LongArrayList discovered = new LongArrayList();
+		LongArrayList surveyed = new LongArrayList();
+		boolean overworld = level.dimension() == Level.OVERWORLD;
+		boolean resurvey = level.getServer().getTickCount() % RESURVEY_INTERVAL == 0;
 		for (int dx = -RADIUS; dx <= RADIUS; dx++) {
 			for (int dz = -RADIUS; dz <= RADIUS; dz++) {
 				long pos = ChunkPos.pack(center.x() + dx, center.z() + dz);
@@ -103,6 +110,14 @@ public class AtlasTracker {
 				int tile = atlas.getTile(pos);
 				if (tile == WorldAtlas.NO_TILE) {
 					tile = AtlasSurveyor.survey(atlas, level, chunk);
+				}
+
+				if (overworld && (atlas.getColumns(pos) == null || resurvey && Math.abs(dx) <= RESURVEY_RADIUS && Math.abs(dz) <= RESURVEY_RADIUS)) {
+					if (atlas.setColumns(pos, AtlasSurveyor.surveyColumns(chunk)) || !explored.contains(pos)) {
+						surveyed.add(pos);
+					}
+				} else if (overworld && !explored.contains(pos)) {
+					surveyed.add(pos);
 				}
 
 				boolean changed = false;
@@ -133,6 +148,10 @@ public class AtlasTracker {
 			send(player, false, atlas, positions, tiles);
 		}
 
+		if (!surveyed.isEmpty()) {
+			sendColumns(player, false, atlas, surveyed);
+		}
+
 		Syndication.explore(player, level.dimension().identifier().toString(), discovered);
 	}
 
@@ -142,12 +161,15 @@ public class AtlasTracker {
 		WorldAtlas atlas = getAtlas(player.level());
 		LongArrayList positions = new LongArrayList();
 		IntArrayList tiles = new IntArrayList();
+		LongArrayList revealed = new LongArrayList();
 		LongIterator iterator = received.iterator();
 		while (iterator.hasNext()) {
 			long pos = iterator.nextLong();
 			if (!explored.add(pos) || !current) {
 				continue;
 			}
+
+			revealed.add(pos);
 
 			int tile = atlas.getTile(pos);
 			if (tile == WorldAtlas.NO_TILE) {
@@ -165,6 +187,10 @@ public class AtlasTracker {
 
 		if (!positions.isEmpty()) {
 			send(player, false, atlas, positions, tiles);
+		}
+
+		if (!revealed.isEmpty() && player.level().dimension() == Level.OVERWORLD) {
+			sendColumns(player, false, atlas, revealed);
 		}
 	}
 
@@ -195,6 +221,8 @@ public class AtlasTracker {
 			send(player, reset, atlas, positions, tiles);
 		}
 
+		LongArrayList explored = player.level().dimension() == Level.OVERWORLD ? new LongArrayList(getExplored(player)) : new LongArrayList();
+		sendColumns(player, true, atlas, explored);
 		sendMarkers(player);
 	}
 
@@ -230,6 +258,35 @@ public class AtlasTracker {
 			UUID owner = player.getUUID();
 			List<AtlasMarker> visible = player.level().getAttachedOrCreate(CommonplaceAttachmentTypes.ATLAS_MARKERS).stream().filter(marker -> marker.owner().equals(owner)).toList();
 			ServerPlayNetworking.send(player, new AtlasMarkersPayload(visible));
+		}
+	}
+
+	private static void sendColumns(final ServerPlayer player, final boolean reset, final WorldAtlas atlas, final LongArrayList positions) {
+		if (!ServerPlayNetworking.canSend(player, AtlasColumnsPayload.TYPE)) {
+			return;
+		}
+
+		LongArrayList batch = new LongArrayList();
+		IntArrayList columns = new IntArrayList();
+		boolean first = reset;
+		for (int i = 0; i < positions.size(); i++) {
+			int[] surveyed = atlas.getColumns(positions.getLong(i));
+			if (surveyed == null) {
+				continue;
+			}
+
+			batch.add(positions.getLong(i));
+			columns.addElements(columns.size(), surveyed);
+			if (batch.size() == AtlasColumnsPayload.MAX_BATCH) {
+				ServerPlayNetworking.send(player, new AtlasColumnsPayload(first, batch.toLongArray(), columns.toIntArray()));
+				first = false;
+				batch.clear();
+				columns.clear();
+			}
+		}
+
+		if (first || !batch.isEmpty()) {
+			ServerPlayNetworking.send(player, new AtlasColumnsPayload(first, batch.toLongArray(), columns.toIntArray()));
 		}
 	}
 

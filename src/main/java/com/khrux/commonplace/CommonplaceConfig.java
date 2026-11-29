@@ -22,6 +22,7 @@ import org.slf4j.Logger;
 public class CommonplaceConfig {
 	private static final Logger LOGGER = LogUtils.getLogger();
 	private static final Path PATH = FabricLoader.getInstance().getConfigDir().resolve("commonplace.json");
+	public static final float MAX_MAP_COLOUR = 0.3F;
 	public static final Codec<CommonplaceConfig> CODEC = RecordCodecBuilder.create(
 		i -> i.group(
 				CommonplaceConfig.NoteOptions.MAP_CODEC.forGetter(config -> config.noteOptions),
@@ -33,7 +34,9 @@ public class CommonplaceConfig {
 				CommonplaceConfig.NoteOptions.field(CommonplaceConfig.CoordinatesPosition.CODEC, "compass_coordinates", CommonplaceConfig.CoordinatesPosition.TOP_RIGHT)
 					.forGetter(config -> config.coordinatesPosition),
 				CommonplaceConfig.NoteOptions.field(Codec.BOOL, "page_turn_sound", true).forGetter(config -> config.pageTurnSound),
-				CommonplaceConfig.NoteOptions.field(CommonplaceConfig.TabScrollKey.CODEC, "tab_scroll_key", CommonplaceConfig.TabScrollKey.ALT).forGetter(config -> config.tabScrollKey)
+				CommonplaceConfig.NoteOptions.field(CommonplaceConfig.TabScrollKey.CODEC, "tab_scroll_key", CommonplaceConfig.TabScrollKey.ALT).forGetter(config -> config.tabScrollKey),
+				CommonplaceConfig.NoteOptions.field(CommonplaceConfig.MapStyle.CODEC, "map_style", CommonplaceConfig.MapStyle.INK).forGetter(config -> config.mapStyle),
+				CommonplaceConfig.NoteOptions.field(Codec.floatRange(0.0F, MAX_MAP_COLOUR), "map_colour", MAX_MAP_COLOUR).forGetter(config -> config.mapColour)
 			)
 			.apply(i, CommonplaceConfig::new)
 	);
@@ -45,7 +48,9 @@ public class CommonplaceConfig {
 		true,
 		CommonplaceConfig.CoordinatesPosition.TOP_RIGHT,
 		true,
-		CommonplaceConfig.TabScrollKey.ALT
+		CommonplaceConfig.TabScrollKey.ALT,
+		CommonplaceConfig.MapStyle.INK,
+		MAX_MAP_COLOUR
 	);
 	public CommonplaceConfig.NoteOptions noteOptions;
 	public boolean fieldGuideSketch;
@@ -55,6 +60,8 @@ public class CommonplaceConfig {
 	public CommonplaceConfig.CoordinatesPosition coordinatesPosition;
 	public boolean pageTurnSound;
 	public CommonplaceConfig.TabScrollKey tabScrollKey;
+	public CommonplaceConfig.MapStyle mapStyle;
+	public float mapColour;
 
 	private CommonplaceConfig(
 		final CommonplaceConfig.NoteOptions noteOptions,
@@ -64,7 +71,9 @@ public class CommonplaceConfig {
 		final boolean enderPageMotion,
 		final CommonplaceConfig.CoordinatesPosition coordinatesPosition,
 		final boolean pageTurnSound,
-		final CommonplaceConfig.TabScrollKey tabScrollKey
+		final CommonplaceConfig.TabScrollKey tabScrollKey,
+		final CommonplaceConfig.MapStyle mapStyle,
+		final float mapColour
 	) {
 		this.noteOptions = noteOptions;
 		this.fieldGuideSketch = fieldGuideSketch;
@@ -74,6 +83,8 @@ public class CommonplaceConfig {
 		this.coordinatesPosition = coordinatesPosition;
 		this.pageTurnSound = pageTurnSound;
 		this.tabScrollKey = tabScrollKey;
+		this.mapStyle = mapStyle;
+		this.mapColour = mapColour;
 	}
 
 	public static CommonplaceConfig get() {
@@ -169,6 +180,27 @@ public class CommonplaceConfig {
 
 		public Component getDisplayName() {
 			return Component.translatable("options.commonplace.compass_coordinates." + this.name);
+		}
+	}
+
+	public enum MapStyle implements StringRepresentable {
+		INK("ink"),
+		ANTIQUE_ATLAS("antique_atlas");
+
+		public static final Codec<CommonplaceConfig.MapStyle> CODEC = StringRepresentable.fromEnum(CommonplaceConfig.MapStyle::values);
+		private final String name;
+
+		MapStyle(final String name) {
+			this.name = name;
+		}
+
+		@Override
+		public String getSerializedName() {
+			return this.name;
+		}
+
+		public Component getDisplayName() {
+			return Component.translatable("options.commonplace.map_style." + this.name);
 		}
 	}
 
