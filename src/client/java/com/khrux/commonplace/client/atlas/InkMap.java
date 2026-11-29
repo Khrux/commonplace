@@ -10,7 +10,7 @@ public class InkMap {
 	private static final int MARGIN_NORTH = 48;
 	private static final int MARGIN_SOUTH = 160;
 	private static final int SHADOW_REACH = 24;
-	private static final double SUN_SOUTH = 0.3;
+	private static final double SUN_NORTH = 0.7;
 	private static final double SUN_RISE = 0.5;
 	private static final int SAMPLES = 3;
 	private static final double EDGE_DEPTH = 2.5;
@@ -139,9 +139,9 @@ public class InkMap {
 		}
 
 		double base = surface(column);
-		double step = Math.sqrt(1.0 + SUN_SOUTH * SUN_SOUTH) * SUN_RISE;
+		double step = Math.sqrt(1.0 + SUN_NORTH * SUN_NORTH) * SUN_RISE;
 		for (int t = 1; t <= SHADOW_REACH; t++) {
-			int other = this.column(x - t, (int)Math.floor(z + 0.5 + t * SUN_SOUTH));
+			int other = this.column(x - t, (int)Math.floor(z + 0.5 - t * SUN_NORTH));
 			if (other != MapColumn.UNKNOWN && surface(other) + MapColumn.getCanopy(other) > base + t * step) {
 				return true;
 			}
@@ -393,7 +393,7 @@ public class InkMap {
 		int x = i % this.width;
 		int y = i / this.width;
 		float line = 0.0F;
-		for (int[] offset : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {2, 0}, {0, 2}, {-2, 0}, {0, -2}}) {
+		for (int[] offset : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {2, 0}, {0, 2}, {-2, 0}, {0, -2}, {3, 0}, {0, 3}, {-3, 0}, {0, -3}}) {
 			int nx = x + offset[0];
 			int ny = y + offset[1];
 			if (nx < 0 || ny < 0 || nx >= this.width || ny >= this.height) {
@@ -458,12 +458,12 @@ public class InkMap {
 	}
 
 	private double texture(final double x, final double y, final int i) {
-		float shadow = this.material[i] == MapColumn.WATER ? 0.0F : this.shade[this.cell[i]];
+		float shadow = this.material[i] == MapColumn.WATER || this.material[i] == MapColumn.BUILT ? 0.0F : this.shade[this.cell[i]];
 		double hatch = 0.0;
 		if (shadow > 0.1F) {
-			hatch = strokes(x, y, HATCH, 1.5, 1, Math.min(1.0, shadow * 1.4));
+			hatch = strokes(x, y, HATCH, 1.8, 1, Math.min(1.0, shadow * 1.4)) * 0.6;
 			if (shadow > 0.5F) {
-				hatch = Math.max(hatch, strokes(x, y, CROSS_HATCH, 2.2, 2, (shadow - 0.5) * 2.0) * 0.8);
+				hatch = Math.max(hatch, strokes(x, y, CROSS_HATCH, 2.4, 2, (shadow - 0.5) * 2.0) * 0.45);
 			}
 		}
 
@@ -703,7 +703,7 @@ public class InkMap {
 			return 0.0;
 		}
 
-		double length = spacing * 8.0 + hash(k, 1, seed) * spacing * 8.0;
+		double length = spacing * 5.0 + hash(k, 1, seed) * spacing * 4.0;
 		double t = (u + hash(k, 2, seed) * length) / length;
 		int segment = (int)Math.floor(t);
 		t -= segment;
@@ -788,7 +788,7 @@ public class InkMap {
 				int gx = cx + dx;
 				int gy = cy + dy;
 				double clump = smooth(gx * 0.3, gy * 0.4, 71);
-				if (hash(gx, gy, 73) > 0.04 + 0.7 * clump * clump * clump) {
+				if (hash(gx, gy, 73) > 0.03 + 0.5 * clump * clump * clump) {
 					continue;
 				}
 
@@ -808,20 +808,18 @@ public class InkMap {
 					double ty = by - Math.cos(a) * tall * 0.9;
 					double distance = Math.min(segmentDistance(x, y, baseX, by, midX, midY), segmentDistance(x, y, midX, midY, tx, ty));
 					double taper = 0.6 - 0.3 * Math.min(1.0, Math.max(0.0, (by - y) / tall));
-					best = Math.max(best, Math.min(1.0, (taper - distance) * 3.0));
+					best = Math.max(best, Math.min(1.0, (taper - distance) * 2.2) * 0.85);
 				}
 			}
 		}
 
-		double patch = smooth(x * 0.012, y * 0.02, 151);
-		double scribble = patch > 0.66 ? strokes(x * 1.6, y * 1.6, HATCH, 2.6, 17, Math.min(1.0, (patch - 0.66) * 3.0)) * 0.35 : 0.0;
-		return Math.max(best, Math.max(scribble, ground(x, y)));
+		return Math.max(best, ground(x, y));
 	}
 
 	private static double ground(final double x, final double y) {
 		int cx = (int)Math.floor(x / 3.0);
 		int cy = (int)Math.floor(y / 3.0);
-		if (hash(cx, cy, 131) > 0.05 + 0.08 * smooth(x * 0.05, y * 0.05, 137)) {
+		if (hash(cx, cy, 131) > 0.02 + 0.04 * smooth(x * 0.05, y * 0.05, 137)) {
 			return 0.0;
 		}
 
@@ -830,7 +828,7 @@ public class InkMap {
 		double a = hash(cx, cy, 139) * Math.PI;
 		double length = 0.6 + hash(cx, cy, 149) * 1.2;
 		double distance = segmentDistance(x, y, mx - Math.cos(a) * length, my - Math.sin(a) * length, mx + Math.cos(a) * length, my + Math.sin(a) * length);
-		return Math.min(1.0, (0.55 - distance) * 2.0) * 0.6;
+		return Math.min(1.0, (0.55 - distance) * 2.0) * 0.4;
 	}
 
 	private static double segmentDistance(final double x, final double y, final double ax, final double ay, final double bx, final double by) {
