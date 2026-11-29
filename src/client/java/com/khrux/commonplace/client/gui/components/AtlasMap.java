@@ -82,8 +82,7 @@ public class AtlasMap extends AbstractWidget {
 	private static final int SWATCH_STEP = 11;
 	private static final int SWATCH_LEFT = 7;
 	private static final int SWATCH_TOP = 21;
-	private static final int LIST_BUTTON_WIDTH = 13;
-	private static final int LIST_BUTTON_HEIGHT = 11;
+	private static final int LIST_BUTTON_WIDTH = 12;
 	private static final int LIST_WIDTH = 110;
 	private static final int LIST_HEIGHT = 96;
 	private static final int LIST_TOP = 21;
@@ -104,10 +103,11 @@ public class AtlasMap extends AbstractWidget {
 	private static final float PENCIL_TIP_X = 1.0F;
 	private static final float PENCIL_TIP_Y = 18.5F;
 	private static final int SLIDER_WIDTH = 40;
-	private static final int SLIDER_HEIGHT = 9;
+	private static final int ROW_HEIGHT = 12;
 	private static final int SLIDER_MARGIN = 4;
 	private static final int TRACK_INSET = 5;
-	private static final int STYLE_WIDTH = 11;
+	private static final int STYLE_WIDTH = 16;
+	private static final int ICON_SCALE = 2;
 	private static final int STYLE_GAP = 2;
 	private static final int INK_ICON_WIDTH = 23;
 	private static final int INK_ICON_HEIGHT = 20;
@@ -352,15 +352,15 @@ public class AtlasMap extends AbstractWidget {
 	}
 
 	private int getSliderX() {
-		return this.getX() + this.width - SLIDER_WIDTH - SLIDER_MARGIN;
+		return this.getStyleX() - STYLE_GAP - SLIDER_WIDTH;
 	}
 
 	private int getSliderY() {
-		return this.getY() + this.height - SLIDER_HEIGHT - SLIDER_MARGIN;
+		return this.getY() + this.height - ROW_HEIGHT - SLIDER_MARGIN;
 	}
 
 	private boolean isOverSlider(final double mouseX, final double mouseY) {
-		return this.ink && mouseX >= this.getSliderX() && mouseY >= this.getSliderY() && mouseX < this.getSliderX() + SLIDER_WIDTH && mouseY < this.getSliderY() + SLIDER_HEIGHT;
+		return this.ink && mouseX >= this.getSliderX() && mouseY >= this.getSliderY() && mouseX < this.getSliderX() + SLIDER_WIDTH && mouseY < this.getSliderY() + ROW_HEIGHT;
 	}
 
 	private void slide(final double mouseX) {
@@ -372,11 +372,11 @@ public class AtlasMap extends AbstractWidget {
 		int x = this.getSliderX();
 		int y = this.getSliderY();
 		graphics.blit(
-			RenderPipelines.GUI_TEXTURED, SLIDER_LOCATION, x, y, 0.0F, 0.0F, SLIDER_WIDTH, SLIDER_HEIGHT, SLIDER_WIDTH * SPRITE_SCALE, SLIDER_HEIGHT * SPRITE_SCALE, SLIDER_WIDTH * SPRITE_SCALE, SLIDER_HEIGHT * SPRITE_SCALE
+			RenderPipelines.GUI_TEXTURED, SLIDER_LOCATION, x, y, 0.0F, 0.0F, SLIDER_WIDTH, ROW_HEIGHT, SLIDER_WIDTH * SPRITE_SCALE, ROW_HEIGHT * SPRITE_SCALE, SLIDER_WIDTH * SPRITE_SCALE, ROW_HEIGHT * SPRITE_SCALE
 		);
 		float position = CommonplaceConfig.get().mapColour / CommonplaceConfig.MAX_MAP_COLOUR;
 		float tipX = x + TRACK_INSET + position * (SLIDER_WIDTH - TRACK_INSET * 2);
-		extractSprite(graphics, PENCIL_LOCATION, tipX - PENCIL_TIP_X / SPRITE_SCALE, y + SLIDER_HEIGHT / 2.0F - PENCIL_TIP_Y / SPRITE_SCALE, PENCIL_WIDTH, PENCIL_HEIGHT);
+		extractSprite(graphics, PENCIL_LOCATION, tipX - PENCIL_TIP_X / SPRITE_SCALE, y + ROW_HEIGHT / 2.0F - PENCIL_TIP_Y / SPRITE_SCALE, PENCIL_WIDTH, PENCIL_HEIGHT);
 		if (this.sliding || this.isOverSlider(mouseX, mouseY) && this.editing == null) {
 			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.translatable("commonplace.atlas.colour", Math.round(CommonplaceConfig.get().mapColour * 100.0F)), mouseX, mouseY);
 		}
@@ -387,15 +387,21 @@ public class AtlasMap extends AbstractWidget {
 	}
 
 	private static void extractSprite(final GuiGraphicsExtractor graphics, final Identifier sprite, final float x, final float y, final int width, final int height, final int color) {
+		extractSprite(graphics, sprite, x, y, width, height, color, 1);
+	}
+
+	private static void extractSprite(
+		final GuiGraphicsExtractor graphics, final Identifier sprite, final float x, final float y, final int width, final int height, final int color, final int texelSize
+	) {
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(Math.round(x * SPRITE_SCALE) / (float)SPRITE_SCALE, Math.round(y * SPRITE_SCALE) / (float)SPRITE_SCALE);
-		graphics.pose().scale(1.0F / SPRITE_SCALE);
+		graphics.pose().scale((float)texelSize / SPRITE_SCALE);
 		graphics.blit(RenderPipelines.GUI_TEXTURED, sprite, 0, 0, 0.0F, 0.0F, width, height, width, height, color);
 		graphics.pose().popMatrix();
 	}
 
 	private int getStyleX() {
-		return this.getSliderX() - STYLE_GAP - STYLE_WIDTH;
+		return this.getListX() - STYLE_GAP - STYLE_WIDTH;
 	}
 
 	private boolean isOverStyleButton(final double mouseX, final double mouseY) {
@@ -403,7 +409,7 @@ public class AtlasMap extends AbstractWidget {
 			&& mouseX >= this.getStyleX()
 			&& mouseY >= this.getSliderY()
 			&& mouseX < this.getStyleX() + STYLE_WIDTH
-			&& mouseY < this.getSliderY() + SLIDER_HEIGHT;
+			&& mouseY < this.getSliderY() + ROW_HEIGHT;
 	}
 
 	private void extractStyleButton(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
@@ -413,11 +419,11 @@ public class AtlasMap extends AbstractWidget {
 		int iconWidth = this.ink ? ANTIQUE_ICON_WIDTH : INK_ICON_WIDTH;
 		int iconHeight = this.ink ? ANTIQUE_ICON_HEIGHT : INK_ICON_HEIGHT;
 		Identifier icon = this.ink ? STYLE_ANTIQUE_ATLAS_LOCATION : STYLE_INK_LOCATION;
-		float iconX = x + (STYLE_WIDTH - (float)iconWidth / SPRITE_SCALE) / 2.0F;
-		float iconY = y + (SLIDER_HEIGHT - (float)iconHeight / SPRITE_SCALE) / 2.0F - (hovered ? 1.0F / SPRITE_SCALE : 0.0F);
+		float iconX = x + (STYLE_WIDTH - (float)iconWidth * ICON_SCALE / SPRITE_SCALE) / 2.0F;
+		float iconY = y + (ROW_HEIGHT - (float)iconHeight * ICON_SCALE / SPRITE_SCALE) / 2.0F - (hovered ? 1.0F / SPRITE_SCALE : 0.0F);
 		float shadow = (hovered ? 3.0F : 2.0F) / SPRITE_SCALE;
-		extractSprite(graphics, icon, iconX + shadow, iconY + shadow, iconWidth, iconHeight, ICON_SHADOW);
-		extractSprite(graphics, icon, iconX, iconY, iconWidth, iconHeight);
+		extractSprite(graphics, icon, iconX + shadow, iconY + shadow, iconWidth, iconHeight, ICON_SHADOW, ICON_SCALE);
+		extractSprite(graphics, icon, iconX, iconY, iconWidth, iconHeight, -1, ICON_SCALE);
 		if (hovered) {
 			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.translatable(this.ink ? "commonplace.atlas.show_antique_atlas" : "commonplace.atlas.show_ink"), mouseX, mouseY);
 		}
@@ -798,11 +804,7 @@ public class AtlasMap extends AbstractWidget {
 	}
 
 	private int getListX() {
-		return this.getStyleX() - STYLE_GAP - LIST_BUTTON_WIDTH;
-	}
-
-	private int getListButtonY() {
-		return this.getY() + this.height - SLIDER_MARGIN - LIST_BUTTON_HEIGHT;
+		return this.getX() + this.width - SLIDER_MARGIN - LIST_BUTTON_WIDTH;
 	}
 
 	private int getListPanelX() {
@@ -810,15 +812,15 @@ public class AtlasMap extends AbstractWidget {
 	}
 
 	private int getListPanelY() {
-		return this.getListButtonY() - 2 - LIST_HEIGHT;
+		return this.getSliderY() - 2 - LIST_HEIGHT;
 	}
 
 	private void extractListButton(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
 		int x = this.getListX();
-		int y = this.getListButtonY();
-		boolean hovered = this.isIdle() && isInside(mouseX, mouseY, x, y, LIST_BUTTON_WIDTH, LIST_BUTTON_HEIGHT);
-		extractCard(graphics, hovered || this.listOpen ? LIST_BUTTON_HOVERED_LOCATION : LIST_BUTTON_LOCATION, x, y, LIST_BUTTON_WIDTH, LIST_BUTTON_HEIGHT);
-		extractSprite(graphics, LIST_ICON_LOCATION, x + 2, y + 2, 27, 21, -1);
+		int y = this.getSliderY();
+		boolean hovered = this.isIdle() && isInside(mouseX, mouseY, x, y, LIST_BUTTON_WIDTH, ROW_HEIGHT);
+		extractCard(graphics, hovered || this.listOpen ? LIST_BUTTON_HOVERED_LOCATION : LIST_BUTTON_LOCATION, x, y, LIST_BUTTON_WIDTH, ROW_HEIGHT);
+		extractSprite(graphics, LIST_ICON_LOCATION, x + 1.5F, y + 2.5F, 27, 21, -1);
 		if (hovered) {
 			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.translatable("commonplace.atlas.waypoints"), mouseX, mouseY);
 		}
@@ -911,7 +913,7 @@ public class AtlasMap extends AbstractWidget {
 			return true;
 		}
 
-		if (left && isInside(event.x(), event.y(), this.getListX(), this.getListButtonY(), LIST_BUTTON_WIDTH, LIST_BUTTON_HEIGHT)) {
+		if (left && isInside(event.x(), event.y(), this.getListX(), this.getSliderY(), LIST_BUTTON_WIDTH, ROW_HEIGHT)) {
 			this.listOpen = !this.listOpen;
 			return true;
 		}

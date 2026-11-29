@@ -161,9 +161,9 @@ def small_icons(folder):
 
 def main():
     folder = Path(sys.argv[1]) / "textures/gui/atlas"
-    slider(folder / "colour_slider.png", 40, 9, 5)
-    button(folder / "list_button.png", 13, 11)
-    button(folder / "list_button_hovered.png", 13, 11, lerp(PAPER, EDGE, 0.18))
+    slider(folder / "colour_slider.png", 40, 12, 5)
+    button(folder / "list_button.png", 12, 12)
+    button(folder / "list_button_hovered.png", 12, 12, lerp(PAPER, EDGE, 0.18))
     button(folder / "waypoint_card.png", 100, 42)
     button(folder / "waypoint_list_card.png", 110, 96)
     pins(folder)
