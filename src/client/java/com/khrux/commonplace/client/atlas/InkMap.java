@@ -130,12 +130,17 @@ public class InkMap {
 		boolean[] steep = new boolean[this.columns.length];
 		for (int z = 0; z < this.gridDepth; z++) {
 			for (int x = 0; x < this.gridWidth; x++) {
-				steep[x + z * this.gridWidth] = this.isSteep(x, z);
+				int column = this.columns[x + z * this.gridWidth];
+				steep[x + z * this.gridWidth] = MapColumn.getMaterial(column) != MapColumn.ICE && this.isSteep(x, z);
 			}
 		}
 
 		for (int z = 0; z < this.gridDepth; z++) {
 			for (int x = 0; x < this.gridWidth; x++) {
+				if (MapColumn.getMaterial(this.columns[x + z * this.gridWidth]) == MapColumn.ICE) {
+					continue;
+				}
+
 				for (int dz = -3; dz <= 3 && !this.steep[x + z * this.gridWidth]; dz++) {
 					for (int dx = -3; dx <= 3; dx++) {
 						int nx = x + dx;
@@ -663,6 +668,10 @@ public class InkMap {
 		double hatch = 0.0;
 		if (this.steep[this.cell[i]] && this.material[i] != MapColumn.WATER && this.material[i] != MapColumn.BUILT && this.material[i] != MapColumn.PATH) {
 			float dark = Math.max(this.hill[this.cell[i]], this.shade[this.cell[i]] * 0.6F);
+			if (this.material[i] == MapColumn.SNOW) {
+				dark *= 0.5F;
+			}
+
 			double hachure = strokes(x, y, this.fall[this.cell[i]], 1.8 - dark * 0.6, 31, 0.12 + 0.88 * dark) * (0.5 + 0.45 * dark);
 			if (this.face[i] == SIDE && this.sideHeight[i] >= 4.0F) {
 				hachure = Math.max(hachure, strokes(x, y, Math.PI / 2.0, 2.0, 3, 0.85) * 0.6);
@@ -681,6 +690,13 @@ public class InkMap {
 		if (this.face[i] == SIDE) {
 			if ((this.sideHeight[i] < 2.0F || this.steep[this.cell[i]] && this.sideHeight[i] < 4.0F) && this.material[i] != MapColumn.BUILT) {
 				return hatch;
+			}
+
+			if (this.material[i] == MapColumn.ICE) {
+				int c = this.cell[i];
+				boolean shaded = this.height(c % this.gridWidth + 1, c / this.gridWidth) < this.height(c % this.gridWidth, c / this.gridWidth) - 1 && fract(this.hitX[i]) > 0.45;
+				double streak = strokes(x, y, Math.PI / 2.0, shaded ? 1.6 : 3.2, 37, shaded ? 0.8 : 0.3) * (shaded ? 0.7 : 0.45);
+				return streak;
 			}
 
 			if (this.material[i] == MapColumn.BUILT) {
