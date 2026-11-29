@@ -25,6 +25,7 @@ public class InkMap {
 	private static final double HATCH = Math.toRadians(-55.0);
 	private static final double CROSS_HATCH = Math.toRadians(-15.0);
 	private static final int SPRUCE = 34;
+	private static final int JUNGLE = 10;
 	private static final int TERRACOTTA_FIRST = 36;
 	private static final int TERRACOTTA_LAST = 52;
 	private static final byte TOP = 1;
@@ -788,6 +789,7 @@ public class InkMap {
 	private void drawCrowns(final InkMap.Ink ink, final int[] canvas) {
 		int size = Math.max(3, (int)Math.ceil(7.0 / this.outScale));
 		double radius = Math.max(2.0 * this.outScale, 3.8) * SAMPLES;
+		java.util.List<double[]> vines = new java.util.ArrayList<>();
 		int firstX = (int)Math.floor(this.left);
 		int lastX = (int)Math.ceil(this.left + this.width / this.scale);
 		for (int cz = 0; cz * size < this.gridDepth; cz++) {
@@ -818,12 +820,13 @@ public class InkMap {
 					double trunk = this.row(this.minZ + bestZ + 0.5, ground);
 					int color = ink.getColor(this.minX + bestX, this.minZ + bestZ);
 					int tint = this.palette[MapColumn.getCanopyColor(column)];
-					for (int dz = -5; dz <= 5 && !conifer; dz++) {
-						for (int dx = -5; dx <= 5; dx++) {
+					boolean jungle = false;
+					for (int dz = -8; dz <= 8; dz++) {
+						for (int dx = -8; dx <= 8; dx++) {
 							int other = this.column(bestX + dx, bestZ + dz);
-							if (other != MapColumn.UNKNOWN && MapColumn.getCanopy(other) > 0 && MapColumn.getCanopyColor(other) == SPRUCE) {
-								conifer = true;
-								break;
+							if (other != MapColumn.UNKNOWN && MapColumn.getCanopy(other) > 0) {
+								conifer |= Math.abs(dx) <= 5 && Math.abs(dz) <= 5 && MapColumn.getCanopyColor(other) == SPRUCE;
+								jungle |= MapColumn.getCanopyColor(other) == JUNGLE;
 							}
 						}
 					}
@@ -835,9 +838,17 @@ public class InkMap {
 						continue;
 					}
 
-					this.drawCrown(canvas, color, tint, sx, sy, trunk, radius * (0.85 + 0.3 * hash(bestX, bestZ, 43)), this.minX + bestX, bestZ);
+					double crown = radius * (0.85 + 0.3 * hash(bestX, bestZ, 43)) * (jungle ? 1.3 : 1.0);
+					this.drawCrown(canvas, color, tint, sx, sy, trunk, crown, this.minX + bestX, bestZ);
+					if (jungle) {
+						vines.add(new double[]{sx, sy, crown, trunk, this.minX + bestX, bestZ, color, tint});
+					}
 				}
 			}
+		}
+
+		for (double[] vine : vines) {
+			this.drawVines(canvas, (int)vine[6], (int)vine[7], vine[0], vine[1], vine[2], vine[3], (int)vine[4], (int)vine[5]);
 		}
 	}
 
@@ -891,6 +902,27 @@ public class InkMap {
 				}
 
 				canvas[i] = compose(color, tint, (float)Math.min(1.0, amount * grain(x, y)), WASH + 0.05F);
+			}
+		}
+	}
+
+	private void drawVines(final int[] canvas, final int color, final int tint, final double cx, final double cy, final double radius, final double trunk, final int seedX, final int seedZ) {
+		int count = 3 + (int)(hash(seedX, seedZ, 241) * 4.0);
+		for (int v = 0; v < count; v++) {
+			double offset = (hash(seedX + v, seedZ, 251) - 0.5) * 1.6 * radius;
+			double top = cy + Math.sqrt(Math.max(0.0, 1.0 - offset * offset / (radius * radius * 0.81))) * radius * 0.7;
+			double length = radius * (0.6 + 1.0 * hash(seedX, seedZ + v, 257));
+			double phase = hash(seedX + v, seedZ + v, 263) * 6.0;
+			for (int sy = Math.max(0, (int)top); sy <= Math.min(this.height - 1, (int)(top + length)); sy++) {
+				double t = (sy - top) / length;
+				double vx = cx + offset + Math.sin(sy * 0.25 / SAMPLES + phase) * 0.8 * SAMPLES;
+				for (int sx = Math.max(0, (int)(vx - SAMPLES)); sx <= Math.min(this.width - 1, (int)(vx + SAMPLES)); sx++) {
+					double d = Math.abs(sx + 0.5 - vx) / SAMPLES;
+					double amount = Math.min(1.0, (0.45 * (1.0 - t * 0.6) - d) * 3.0);
+					if (amount > 0.0) {
+						canvas[sx + sy * this.width] = this.compose(color, tint, (float)(amount * 0.9), WASH);
+					}
+				}
 			}
 		}
 	}
