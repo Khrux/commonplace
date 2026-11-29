@@ -574,37 +574,73 @@ public class InkMap {
 
 	private void drawCrown(final int[] canvas, final int color, final int tint, final double cx, final double cy, final double trunk, final double radius, final int seedX, final int seedZ) {
 		double phase = hash(seedX, seedZ, 47) * Math.PI * 2.0;
-		double outline = 1.2 * SAMPLES;
-		int x0 = (int)Math.floor(cx - radius * 1.3);
-		int x1 = (int)Math.ceil(cx + radius * 1.3);
-		int y0 = (int)Math.floor(cy - radius * 1.3);
-		int y1 = (int)Math.ceil(Math.max(cy + radius * 1.3, trunk));
+		int count = 6 + (int)(hash(seedX, seedZ, 53) * 4.0);
+		double[] lobeX = new double[count + 1];
+		double[] lobeY = new double[count + 1];
+		double[] lobeR = new double[count + 1];
+		for (int k = 0; k < count; k++) {
+			double angle = phase + k * Math.PI * 2.0 / count + (hash(seedX + k, seedZ, 59) - 0.5) * 0.6;
+			double reach = radius * (0.42 + 0.2 * hash(seedX, seedZ + k, 61));
+			lobeX[k] = cx + Math.cos(angle) * reach;
+			lobeY[k] = cy + Math.sin(angle) * reach * 0.8;
+			lobeR[k] = radius * (0.38 + 0.16 * hash(seedX + k, seedZ + k, 67));
+		}
+
+		lobeX[count] = cx + (hash(seedX, seedZ, 71) - 0.5) * radius * 0.3;
+		lobeY[count] = cy + radius * 0.1;
+		lobeR[count] = radius * 0.5;
+		double outline = 1.1 * SAMPLES;
+		int trunkX = (int)Math.floor(cx);
+		int x0 = (int)Math.floor(cx - radius * 1.2);
+		int x1 = (int)Math.ceil(cx + radius * 1.2);
+		int y0 = (int)Math.floor(cy - radius * 1.1);
+		int y1 = (int)Math.ceil(Math.max(cy + radius * 1.1, trunk));
 		for (int sy = Math.max(0, y0); sy <= Math.min(this.height - 1, y1); sy++) {
 			for (int sx = Math.max(0, x0); sx <= Math.min(this.width - 1, x1); sx++) {
-				double dx = sx + 0.5 - cx;
-				double dy = (sy + 0.5 - cy) / 0.9;
-				double distance = Math.sqrt(dx * dx + dy * dy);
-				double angle = Math.atan2(dy, dx);
-				double edge = radius * (0.82 + 0.2 * Math.sqrt(Math.abs(Math.sin(angle * 4.5 + phase))) + 0.04 * Math.sin(angle * 13.0 + phase * 2.0));
-				double x = (sx + 0.5) / SAMPLES;
-				double y = (sy + 0.5) / SAMPLES;
-				int i = sx + sy * this.width;
-				if (distance <= edge) {
-					double amount;
-					if (distance > edge - outline) {
-						amount = 1.0;
-					} else {
-						double lower = (dx * 0.55 + dy * 0.85) / radius;
-						double shading = lower > 0.05 ? strokes(x, y, HATCH, 1.8, 5, Math.min(1.0, (lower - 0.05) * 1.8)) * 0.8 : 0.0;
-						if (lower > 0.5) {
-							shading = Math.max(shading, strokes(x, y, CROSS_HATCH, 2.2, 6, (lower - 0.5) * 2.0) * 0.7);
+				double px = sx + 0.5;
+				double py = sy + 0.5;
+				double union = -Double.MAX_VALUE;
+				int front = -1;
+				int containing = 0;
+				for (int k = 0; k <= count; k++) {
+					double ox = px - lobeX[k];
+					double oy = (py - lobeY[k]) / 0.9;
+					double inside = lobeR[k] * (1.0 + 0.07 * Math.sin(Math.atan2(oy, ox) * 11.0 + k * 1.7)) - Math.hypot(ox, oy);
+					union = Math.max(union, inside);
+					if (inside > 0.0) {
+						containing++;
+						if (front < 0 || lobeY[k] > lobeY[front]) {
+							front = k;
 						}
-						amount = Math.max(shading, this.crownCurl(dx / radius, dy / radius, seedX, seedZ) ? 0.75 : 0.0);
+					}
+				}
+
+				double x = px / SAMPLES;
+				double y = py / SAMPLES;
+				int i = sx + sy * this.width;
+				if (front >= 0) {
+					double amount;
+					double frontInside = lobeR[front] - Math.hypot(px - lobeX[front], (py - lobeY[front]) / 0.9);
+					if (union < outline) {
+						amount = 1.0;
+					} else if (containing > 1 && frontInside < outline * 0.8 && py < lobeY[front] + lobeR[front] * 0.3) {
+						amount = 0.9;
+					} else {
+						double lobe = ((px - lobeX[front]) * 0.55 + (py - lobeY[front]) * 0.85) / lobeR[front];
+						double whole = ((px - cx) * 0.4 + (py - cy) * 0.9) / radius;
+						double lower = lobe * 0.6 + whole * 0.7;
+						double shading = lower > 0.0 ? strokes(x, y, HATCH, 1.3, 5, Math.min(1.0, lower * 2.0)) : 0.0;
+						if (lower > 0.45) {
+							shading = Math.max(shading, strokes(x, y, CROSS_HATCH, 1.6, 6, Math.min(1.0, (lower - 0.45) * 2.5)) * 0.9);
+						}
+
+						amount = Math.max(shading, this.crownCurl((px - cx) / radius, (py - cy) / radius, seedX, seedZ) ? 0.8 : 0.0);
 					}
 
 					canvas[i] = compose(color, tint, (float)Math.min(1.0, amount * grain(x, y)), WASH + 0.05F);
-				} else if (this.outScale >= 3.0 && Math.abs(dx) < 0.7 * SAMPLES && sy + 0.5 > cy && sy + 0.5 < trunk) {
-					canvas[i] = compose(color, tint, (float)(0.85 * grain(x, y)), WASH);
+				} else if (this.outScale >= 3.0 && py > cy && py < trunk && Math.abs(px - trunkX) < 0.9 * SAMPLES) {
+					double edge = Math.abs(px - trunkX) > 0.45 * SAMPLES || px > trunkX ? 0.95 : 0.4;
+					canvas[i] = compose(color, tint, (float)(edge * grain(x, y)), WASH + 0.05F);
 				}
 			}
 		}
