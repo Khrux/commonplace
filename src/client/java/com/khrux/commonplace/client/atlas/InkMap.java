@@ -103,6 +103,7 @@ public class InkMap {
 			}
 		}
 
+		this.fillRoads();
 		for (int z = 0; z < this.gridDepth; z++) {
 			for (int x = 0; x < this.gridWidth; x++) {
 				this.shadows[x + z * this.gridWidth] = (byte)(this.isShadowed(x, z) ? 1 : 0);
@@ -118,6 +119,38 @@ public class InkMap {
 		}
 
 		this.findRoofs();
+	}
+
+	private void fillRoads() {
+		int[] filled = this.columns.clone();
+		for (int z = 0; z < this.gridDepth; z++) {
+			for (int x = 0; x < this.gridWidth; x++) {
+				int column = this.columns[x + z * this.gridWidth];
+				int material = MapColumn.getMaterial(column);
+				if (column == MapColumn.UNKNOWN || material != MapColumn.GRASS && material != MapColumn.DIRT) {
+					continue;
+				}
+
+				int around = 0;
+				for (int dz = -1; dz <= 1; dz++) {
+					for (int dx = -1; dx <= 1; dx++) {
+						around += this.isRoad(x + dx, z + dz) ? 1 : 0;
+					}
+				}
+
+				boolean across = this.isRoad(x - 1, z) && this.isRoad(x + 1, z) || this.isRoad(x, z - 1) && this.isRoad(x, z + 1);
+				if (around >= 5 || across) {
+					filled[x + z * this.gridWidth] = column & ~15 | MapColumn.PATH;
+				}
+			}
+		}
+
+		System.arraycopy(filled, 0, this.columns, 0, filled.length);
+	}
+
+	private boolean isRoad(final int x, final int z) {
+		int column = this.column(x, z);
+		return column != MapColumn.UNKNOWN && MapColumn.getMaterial(column) == MapColumn.PATH;
 	}
 
 	private int column(final int x, final int z) {
@@ -446,6 +479,10 @@ public class InkMap {
 			return 0.85F;
 		}
 
+		if (ma != mb && (ma == MapColumn.PATH || mb == MapColumn.PATH) && this.face[a] == TOP && this.face[b] == TOP) {
+			return hash(this.cell[a] + this.cell[b], 0, 5) < 0.85F ? 0.8F : 0.35F;
+		}
+
 		if (ma == MapColumn.WATER && mb == MapColumn.WATER) {
 			int sa = this.shore[this.cell[a]];
 			int sb = this.shore[this.cell[b]];
@@ -499,7 +536,7 @@ public class InkMap {
 			case MapColumn.SAND -> dot(x, y, 0.07, 1);
 			case MapColumn.GRAVEL -> Math.max(stipple(x, y, 0.2, 2), pebble(x, y, 0.25));
 			case MapColumn.DIRT -> Math.max(dot(x, y, 0.05, 3), strokes(x, y, 0.3, 3.0, 13, 0.08) * 0.4);
-			case MapColumn.PATH -> Math.max(stipple(x, y, 0.3, 4), pebble(x, y, 0.12));
+			case MapColumn.PATH -> Math.max(stipple(x, y, 0.42, 4), pebble(x, y, 0.13));
 			case MapColumn.GRASS -> this.tuft(x, y, i);
 			case MapColumn.STONE -> Math.max(Math.abs(smooth(wx * 0.9, wz * 0.9, 5) - 0.5) < 0.3 / this.outScale ? 0.6 : 0.0, dot(x, y, 0.03, 8));
 			case MapColumn.LEAVES -> this.curl(wx, wz) ? 0.8 : 0.0;
@@ -800,14 +837,14 @@ public class InkMap {
 				}
 
 				double lip = this.lipDistance(j);
-				boolean fringe = lip > 0.8 && lip < 3.2;
+				boolean fringe = lip > 0.8 && lip < 3.2 || this.besideRoad(j);
 				double sward = fringe ? 1.0 : sward(bx, by);
 				if (sward <= 0.0) {
 					continue;
 				}
 
 				double below = fringe ? 0.0 : lip <= 3.2 ? 1.0 : sward(bx, by + 5.0);
-				double chance = fringe && !this.isDrawnStep(this.cell[j]) ? 0.4 : below <= 0.0 ? 0.95 : sward * 0.3;
+				double chance = fringe && !this.isDrawnStep(this.cell[j]) && !this.besideRoad(j) ? 0.4 : below <= 0.0 ? 0.95 : sward * 0.3;
 				if (hash(gx, gy, 73) > chance) {
 					continue;
 				}
@@ -825,6 +862,15 @@ public class InkMap {
 		}
 
 		return Math.max(best, ground(x, y));
+	}
+
+	private boolean besideRoad(final int j) {
+		int c = this.cell[j];
+		int x = c % this.gridWidth;
+		int z = c / this.gridWidth;
+		double fx = this.hitX[j] - (this.minX + x);
+		double fz = this.hitZ[j] - (this.minZ + z);
+		return fx < 0.35 && this.isRoad(x - 1, z) || fx > 0.65 && this.isRoad(x + 1, z) || fz < 0.35 && this.isRoad(x, z - 1) || fz > 0.65 && this.isRoad(x, z + 1);
 	}
 
 	private boolean isDrawnStep(final int c) {
