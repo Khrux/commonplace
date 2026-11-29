@@ -3,94 +3,35 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-COLOURS = {"D": (70, 42, 24, 255), "M": (166, 116, 74, 255), "P": (238, 220, 182, 255)}
-ART = [
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    ".......DDDDDDDD..................................DDDDDDDD.......",
-    "......DMMMMMMMM..................................MMMMMMMMD......",
-    "......DPPDDDDDDD................................DDDDDDDPPD......",
-    "......DPMDPPPPPPDDDDD......................DDDDDPPPPPPDMPD......",
-    "......DMMDPPPPPPPPPPPDDDDD............DDDDDPPPPPPPPPPPDMMD......",
-    "......DMMDPPPPPPPPPPPPPPPPDDD......DDDPPPPPPPPDDDDDPPPDMMD......",
-    "......DMMDPPPPPPPPPPPPPPPPPPPDDDDDDPPPPPMPPPPDMMMMMDPPDMMD......",
-    "......DMMDPPPPPPPPPPPPPPPPPPPPMDDMPPPPPPPPPPDMPPMMMMDPDMMD......",
-    "......DMMDPPPPPPPPPPPPPPPPPPPPMDDMPPDDDDDDPPDMPMMMMMDPDMMD......",
-    "......DMMDPPPPPPPPPPPPDDDDDDDDMDDMPDMMMMMMDPDMMMMMMMDPDMMD......",
-    "......DMMDPPPPPPPPPPPPDPPPPPPDMDDMPPDDDMMMDPPDMMMMMDPPDMMD......",
-    "......DMMDPPPDDDDDDDDDDPPPPPPDMDDMPPPPDMMDPPPPDDMDDPPPDMMD......",
-    "......DMMDPPDMMMMMMMMMDPDPPDPDMDDMPPPDMMDPPPPPPDMDPMPPDMMD......",
-    "......DMMDPDMMMMMMMMMMDPDPPDPDMDDMPPDMMMDPPPPPPDDDPPPPDMMD......",
-    "......DMMDPDMMPMMMMMMMDPPPPPPDMDDMPPDMMDDPPPPPPPPPDDPPDMMD......",
-    "......DMMDPDMMMMMMMMMMDPMMMMPDMDDMPPDMMMMDPPPPPPDDMMDPDMMD......",
-    "......DMMDPDMMMMMMMMMMDPDMMDPDMDDMPPPDDMMMDDDDDDMMMDPPDMMD......",
-    "......DMMDPDMMMMMMMMMMDPMMMMPDMDDMPPPPPDMMMMMMMMMDDPPPDMMD......",
-    "......DMMDPDMMMMMMMMMMDPPPPPPDMDDMPPPPPPDDMMDDDDDPPPPPDMMD......",
-    "......DMMDPPDMMMMMMMMMDDDDDDDDMDDMPMPPPDDMMMDPPPPPPPPPDMMD......",
-    "......DMMDPPDMMDDDDMMDDDMMDMMDMDDMPPPPDMMMMDPPPPPPPPPPDMMD......",
-    "......DMMDPPDMMDPPDMMDPDMMDMMDMDDMPPPDMMMDDPPPPDPPPDPPDMMD......",
-    "......DMMDPPDDDDPPDDDDPDDDDDDDMDDMPPPDMMDPPPPPPPDPDPPPDMMD......",
-    "......DMMDPPPPPPPPPPPPPPPPPPPPMDDMPPPDMMMDPPPPPPPDPPPPDMMD......",
-    "......DMMDPPPMPMPPPPPPPPPMPMPPMDDMPPPPDMMMDPPMPPDPDPPPDMMD......",
-    "......DMMDPPPPPPPPPPPPPPPPPPPPMDDMPPPPPDMMMDPPPDPPPDPPDMMD......",
-    "......DMMDPPPPPPPPPPPPPPPPPPPPMDDMPPMMPPDMMDPPPPPPPPMPDMMD......",
-    "......DMMDMMMMMMMMMMMMMMMMMMMMMDDMMMMMMMMMMMMMMMMMMMMMDMMD......",
-    "......DMMDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDMMD......",
-    "......DPMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMPD......",
-    "......DPPMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMPPD......",
-    "......DMMDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDMMD......",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-    "................................................................",
-]
+DISC = (64, 35, 19, 255)
+SOURCE = Path(__file__).with_name("mod_icon_source.png")
+BOOK_WIDTH = 0.76
 
 
-def render(size):
-    cell = size // len(ART)
-    disc = Image.new("RGBA", (size * 4, size * 4), (0, 0, 0, 0))
-    ImageDraw.Draw(disc).ellipse([0, 0, size * 4 - 1, size * 4 - 1], fill=COLOURS["D"])
-    image = disc.resize((size, size), Image.LANCZOS)
-    pixels = image.load()
-    for y, row in enumerate(ART):
-        for x, key in enumerate(row):
-            if key in COLOURS:
-                for dy in range(cell):
-                    for dx in range(cell):
-                        pixels[x * cell + dx, y * cell + dy] = COLOURS[key]
-    return image
+def cut_out():
+    image = Image.open(SOURCE).convert("RGBA")
+    for corner in ((0, 0), (image.width - 1, 0), (0, image.height - 1), (image.width - 1, image.height - 1)):
+        ImageDraw.floodfill(image, corner, (0, 0, 0, 0), thresh=60)
+    return image.crop(image.getbbox())
+
+
+def render(size, book):
+    scale = 4
+    big = size * scale
+    canvas = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    ImageDraw.Draw(canvas).ellipse([0, 0, big - 1, big - 1], fill=DISC)
+    width = round(big * BOOK_WIDTH)
+    height = round(book.height * width / book.width)
+    art = book.resize((width, height), Image.NEAREST)
+    canvas.alpha_composite(art, ((big - width) // 2, (big - height) // 2))
+    return canvas.resize((size, size), Image.LANCZOS)
 
 
 def main():
-    render(128).save(Path(sys.argv[1]) / "src/main/resources/assets/commonplace/icon.png")
+    book = cut_out()
+    render(128, book).save(Path(sys.argv[1]) / "src/main/resources/assets/commonplace/icon.png")
     if len(sys.argv) > 2:
-        render(512).save(Path(sys.argv[2]))
+        render(512, book).save(Path(sys.argv[2]))
 
 
 if __name__ == "__main__":
