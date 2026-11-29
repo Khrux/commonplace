@@ -23,6 +23,7 @@ public class InkMap {
 	private static final int SEPIA_LIGHT = 0xF1E2BE;
 	private static final double HATCH = Math.toRadians(-55.0);
 	private static final double CROSS_HATCH = Math.toRadians(-15.0);
+	private static final int SPRUCE = 34;
 	private static final byte TOP = 1;
 	private static final byte SIDE = 2;
 	private final InkMap.Survey survey;
@@ -759,6 +760,7 @@ public class InkMap {
 				int bestX = 0;
 				int bestZ = 0;
 				int best = 0;
+				boolean conifer = false;
 				for (int dz = 0; dz < size; dz++) {
 					for (int dx = 0; dx < size; dx++) {
 						int x = cx * size + dx - this.minX;
@@ -781,8 +783,79 @@ public class InkMap {
 					double trunk = this.row(this.minZ + bestZ + 0.5, ground);
 					int color = ink.getColor(this.minX + bestX, this.minZ + bestZ);
 					int tint = this.palette[MapColumn.getCanopyColor(column)];
+					for (int dz = -5; dz <= 5 && !conifer; dz++) {
+						for (int dx = -5; dx <= 5; dx++) {
+							int other = this.column(bestX + dx, bestZ + dz);
+							if (other != MapColumn.UNKNOWN && MapColumn.getCanopy(other) > 0 && MapColumn.getCanopyColor(other) == SPRUCE) {
+								conifer = true;
+								break;
+							}
+						}
+					}
+
+					if (conifer) {
+						double apex = this.row(this.minZ + bestZ + 0.5, ground + best + 0.5);
+						double base = this.row(this.minZ + bestZ + 0.5, ground + Math.min(3.0, best * 0.25));
+						this.drawConifer(canvas, color, tint, sx, apex, base, trunk, Math.max(radius * 0.7, (base - apex) * 0.28) * (0.85 + 0.25 * hash(bestX, bestZ, 43)), this.minX + bestX, bestZ);
+						continue;
+					}
+
 					this.drawCrown(canvas, color, tint, sx, sy, trunk, radius * (0.85 + 0.3 * hash(bestX, bestZ, 43)), this.minX + bestX, bestZ);
 				}
+			}
+		}
+	}
+
+	private void drawConifer(final int[] canvas, final int color, final int tint, final double cx, final double apex, final double base, final double trunk, final double radius, final int seedX, final int seedZ) {
+		int tiers = 3 + (int)((base - apex) / (radius * 1.1));
+		tiers = Math.min(tiers, 7);
+		double height = base - apex;
+		double outline = 1.1 * SAMPLES;
+		int x0 = (int)Math.floor(cx - radius * 1.2);
+		int x1 = (int)Math.ceil(cx + radius * 1.2);
+		for (int sy = Math.max(0, (int)Math.floor(apex)); sy <= Math.min(this.height - 1, (int)Math.ceil(trunk)); sy++) {
+			for (int sx = Math.max(0, x0); sx <= Math.min(this.width - 1, x1); sx++) {
+				double px = sx + 0.5;
+				double py = sy + 0.5;
+				double dx = px - cx;
+				double x = px / SAMPLES;
+				double y = py / SAMPLES;
+				int i = sx + sy * this.width;
+				if (py > base) {
+					if (this.outScale >= 3.0 && py < trunk && Math.abs(dx) < 0.9 * SAMPLES) {
+						canvas[i] = compose(color, tint, (float)(0.95 * grain(x, y)), WASH + 0.05F);
+					}
+
+					continue;
+				}
+
+				double t = (py - apex) / height * tiers;
+				int k = Math.min(tiers - 1, (int)t);
+				double u = t - k;
+				double tierWidth = radius * (0.3 + 0.7 * (k + 1) / tiers);
+				double serration = 0.12 * radius * Math.abs(Math.sin(px * 0.9 + k * 2.1 + seedX));
+				double half = tierWidth * (0.3 + 0.7 * u) + serration * u;
+				if (Math.abs(dx) > half) {
+					continue;
+				}
+
+				double nextHalf = k + 1 < tiers ? radius * (0.3 + 0.7 * (k + 2) / tiers) * 0.3 : 0.0;
+				double hem = (1.0 - u) * height / tiers;
+				double amount;
+				if (half - Math.abs(dx) < outline || hem < outline && Math.abs(dx) > nextHalf - outline) {
+					amount = 1.0;
+				} else {
+					double side = dx / half;
+					double shading = side > -0.1 ? strokes(x, y, HATCH, 1.3, 5, Math.min(1.0, (side + 0.1) * 1.4)) : 0.0;
+					if (u > 0.7) {
+						shading = Math.max(shading, strokes(x, y, CROSS_HATCH, 1.6, 6, (u - 0.7) * 3.0) * 0.9);
+					}
+
+					double needle = Math.abs(fract(px / (1.6 * SAMPLES) + k * 0.37) - 0.5) < 0.12 && u > 0.35 && hash((int)(px / (1.6 * SAMPLES)), k + seedZ, 61) < 0.5 ? 0.7 : 0.0;
+					amount = Math.max(shading, needle);
+				}
+
+				canvas[i] = compose(color, tint, (float)Math.min(1.0, amount * grain(x, y)), WASH + 0.05F);
 			}
 		}
 	}

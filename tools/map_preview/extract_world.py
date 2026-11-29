@@ -212,9 +212,13 @@ def main():
                         name = block(secs, lx, y, lz)
                         canopy_top = None
                         canopy_color = 0
+                        trunk = False
                         while y > MIN_Y and (name.endswith("air") or PLANT.search(name) or TREE.search(name)):
                             if canopy_top is None and TREE.search(name):
                                 canopy_top = y
+                                canopy_color = map_color(name)
+                            if canopy_top is not None and not trunk and re.search(r"(_log|_wood|_stem)$", name):
+                                trunk = True
                                 canopy_color = map_color(name)
                             y -= 1
                             name = block(secs, lx, y, lz)
