@@ -13,8 +13,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.ByIdMap;
 import net.minecraft.util.StringRepresentable;
 
-public record AtlasMarker(UUID id, UUID owner, AtlasMarker.Type type, int x, int z, String label) {
+public record AtlasMarker(UUID id, UUID owner, AtlasMarker.Type type, int x, int z, String label, int color, boolean hidden) {
 	public static final int MAX_LABEL_LENGTH = 32;
+	public static final int DEFAULT_COLOR = 0xB0302A;
 	public static final Codec<AtlasMarker> CODEC = RecordCodecBuilder.create(
 		i -> i.group(
 				UUIDUtil.CODEC.fieldOf("id").forGetter(AtlasMarker::id),
@@ -22,7 +23,9 @@ public record AtlasMarker(UUID id, UUID owner, AtlasMarker.Type type, int x, int
 				AtlasMarker.Type.CODEC.fieldOf("type").forGetter(AtlasMarker::type),
 				Codec.INT.fieldOf("x").forGetter(AtlasMarker::x),
 				Codec.INT.fieldOf("z").forGetter(AtlasMarker::z),
-				Codec.string(0, MAX_LABEL_LENGTH).optionalFieldOf("label", "").forGetter(AtlasMarker::label)
+				Codec.string(0, MAX_LABEL_LENGTH).optionalFieldOf("label", "").forGetter(AtlasMarker::label),
+				Codec.INT.optionalFieldOf("color", DEFAULT_COLOR).forGetter(AtlasMarker::color),
+				Codec.BOOL.optionalFieldOf("hidden", false).forGetter(AtlasMarker::hidden)
 			)
 			.apply(i, AtlasMarker::new)
 	);
@@ -39,6 +42,10 @@ public record AtlasMarker(UUID id, UUID owner, AtlasMarker.Type type, int x, int
 		AtlasMarker::z,
 		ByteBufCodecs.stringUtf8(MAX_LABEL_LENGTH),
 		AtlasMarker::label,
+		ByteBufCodecs.INT,
+		AtlasMarker::color,
+		ByteBufCodecs.BOOL,
+		AtlasMarker::hidden,
 		AtlasMarker::new
 	);
 

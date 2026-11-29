@@ -8,9 +8,13 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-public record AtlasMarkersPayload(List<AtlasMarker> markers) implements CustomPacketPayload {
+public record AtlasMarkersPayload(List<AtlasMarker> markers, List<AtlasMarker> overworldMarkers) implements CustomPacketPayload {
 	public static final StreamCodec<FriendlyByteBuf, AtlasMarkersPayload> STREAM_CODEC = StreamCodec.composite(
-		AtlasMarker.STREAM_CODEC.apply(ByteBufCodecs.list()), AtlasMarkersPayload::markers, AtlasMarkersPayload::new
+		AtlasMarker.STREAM_CODEC.apply(ByteBufCodecs.list()),
+		AtlasMarkersPayload::markers,
+		AtlasMarker.STREAM_CODEC.apply(ByteBufCodecs.list()),
+		AtlasMarkersPayload::overworldMarkers,
+		AtlasMarkersPayload::new
 	);
 	public static final CustomPacketPayload.Type<AtlasMarkersPayload> TYPE = new CustomPacketPayload.Type<>(Commonplace.id("atlas_markers"));
 

@@ -1,6 +1,7 @@
 package com.khrux.commonplace.client.atlas;
 
 import com.khrux.commonplace.network.protocol.AtlasColumnsPayload;
+import com.khrux.commonplace.network.protocol.AtlasMarkersPayload;
 import com.khrux.commonplace.network.protocol.AtlasTilesPayload;
 import com.khrux.commonplace.world.level.atlas.AtlasMarker;
 import com.khrux.commonplace.world.level.atlas.MapColumn;
@@ -25,6 +26,7 @@ public class ClientAtlas {
 	private final Map<Long, int[]> columns = new ConcurrentHashMap<>();
 	private final InkTiles inkTiles = new InkTiles(this);
 	private List<AtlasMarker> markers = List.of();
+	private List<AtlasMarker> overworldMarkers = List.of();
 	private int version;
 
 	public ClientAtlas() {
@@ -75,16 +77,17 @@ public class ClientAtlas {
 		return this.version;
 	}
 
-	public void receiveMarkers(final List<AtlasMarker> received) {
-		this.markers = received;
+	public void receiveMarkers(final AtlasMarkersPayload payload) {
+		this.markers = payload.markers();
+		this.overworldMarkers = payload.overworldMarkers();
 	}
 
 	public Long2ObjectMap<String> getStructures() {
 		return this.structures;
 	}
 
-	public List<AtlasMarker> getMarkers() {
-		return this.markers;
+	public List<AtlasMarker> getMarkers(final boolean overworld) {
+		return overworld ? this.overworldMarkers : this.markers;
 	}
 
 	public @Nullable AtlasTileTexture getTexture(final int chunkX, final int chunkZ) {

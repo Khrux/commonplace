@@ -11,8 +11,8 @@ import com.khrux.commonplace.client.atlas.InkMap;
 import com.khrux.commonplace.client.atlas.InkTiles;
 import com.khrux.commonplace.client.gui.screens.RecipesPage;
 import com.khrux.commonplace.client.renderer.InkMasks;
-import com.khrux.commonplace.network.protocol.PlaceAtlasMarkerPayload;
 import com.khrux.commonplace.network.protocol.RemoveAtlasMarkerPayload;
+import com.khrux.commonplace.network.protocol.SaveAtlasMarkerPayload;
 import com.khrux.commonplace.world.level.atlas.AtlasMarker;
 import com.khrux.commonplace.world.level.atlas.MapColumn;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -20,8 +20,11 @@ import com.mojang.blaze3d.platform.NativeImage;
 import it.unimi.dsi.fastutil.longs.Long2IntMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import java.util.List;
+import java.util.UUID;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
@@ -52,27 +55,49 @@ public class AtlasMap extends AbstractWidget {
 	private static final Identifier RASTER_LOCATION = Commonplace.id("atlas_raster");
 	private static final Identifier PLAYER_LOCATION = Commonplace.id("textures/gui/atlas/player.png");
 	private static final int[] ZOOM_LEVELS = {1, 2, 3, 4, 5, 6, 8, 10, 12, 16};
-	private static final Identifier REMOVE_LOCATION = Commonplace.id("textures/gui/atlas/del_marker.png");
-	private static final int MARKER_TEXTURE_SIZE = 32;
 	private static final int NEAR_CLIP_SUBTILE = 8;
-	private static final int MARKER_PADDING = 8;
-	private static final int MARKER_SIZE = 16;
-	private static final int CELL = 18;
-	private static final int COLUMNS = 6;
-	private static final int CARD_WIDTH = COLUMNS * CELL + 8;
-	private static final int CARD_HEIGHT = 2 * CELL + 24;
-	private static final int REMOVE_WIDTH = 74;
-	private static final int REMOVE_HEIGHT = 22;
-	private static final int CARD_FILL = 0xFFF1E2BE;
-	private static final int CARD_EDGE = 0xFF8A5F38;
+	private static final Identifier PIN_FILL_LOCATION = Commonplace.id("textures/gui/atlas/waypoint_fill.png");
+	private static final Identifier PIN_OUTLINE_LOCATION = Commonplace.id("textures/gui/atlas/waypoint_outline.png");
+	private static final Identifier SWATCH_FILL_LOCATION = Commonplace.id("textures/gui/atlas/swatch_fill.png");
+	private static final Identifier SWATCH_OUTLINE_LOCATION = Commonplace.id("textures/gui/atlas/swatch_outline.png");
+	private static final Identifier SWATCH_SELECTED_LOCATION = Commonplace.id("textures/gui/atlas/swatch_selected.png");
+	private static final Identifier EYE_OPEN_LOCATION = Commonplace.id("textures/gui/atlas/eye_open.png");
+	private static final Identifier EYE_CLOSED_LOCATION = Commonplace.id("textures/gui/atlas/eye_closed.png");
+	private static final Identifier REMOVE_LOCATION = Commonplace.id("textures/gui/atlas/remove.png");
+	private static final Identifier EDITOR_CARD_LOCATION = Commonplace.id("textures/gui/atlas/waypoint_card.png");
+	private static final Identifier LIST_CARD_LOCATION = Commonplace.id("textures/gui/atlas/waypoint_list_card.png");
+	private static final Identifier LIST_BUTTON_LOCATION = Commonplace.id("textures/gui/atlas/list_button.png");
+	private static final Identifier LIST_BUTTON_HOVERED_LOCATION = Commonplace.id("textures/gui/atlas/list_button_hovered.png");
+	private static final Identifier LIST_ICON_LOCATION = Commonplace.id("textures/gui/atlas/waypoint_list.png");
+	private static final int[] WAYPOINT_COLORS = {0xB0302A, 0xC8702A, 0xC9A227, 0x4E7A2E, 0x2F7F7A, 0x2F4F8F, 0x6E3F8A, 0x2A1A10};
+	private static final int PIN_WIDTH = 21;
+	private static final int PIN_HEIGHT = 27;
+	private static final float PIN_TIP_X = 10.5F;
+	private static final float PIN_TIP_Y = 26.4F;
+	private static final float PIN_MIN_SCALE = 0.65F;
+	private static final float PIN_MAX_SCALE = 1.0F;
+	private static final int EDITOR_WIDTH = 100;
+	private static final int EDITOR_HEIGHT = 42;
+	private static final int SWATCH_SIZE = 7;
+	private static final int SWATCH_STEP = 11;
+	private static final int SWATCH_LEFT = 7;
+	private static final int SWATCH_TOP = 21;
+	private static final int LIST_BUTTON_WIDTH = 13;
+	private static final int LIST_BUTTON_HEIGHT = 11;
+	private static final int LIST_WIDTH = 110;
+	private static final int LIST_HEIGHT = 96;
+	private static final int LIST_TOP = 21;
+	private static final int LIST_ROW_HEIGHT = 10;
+	private static final int LIST_ROWS = 7;
+	private static final double CLICK_SLOP = 3.0;
+	private static final double NETHER_SCALE = 8.0;
 	private static final int HIGHLIGHT = 0x303F2A1C;
 	private static final int HINT_COLOR = 0x903F2A1C;
 	private static final Identifier PENCIL_LOCATION = Commonplace.id("textures/gui/atlas/colour_pencil.png");
 	private static final Identifier STYLE_INK_LOCATION = Commonplace.id("textures/gui/atlas/style_ink.png");
 	private static final Identifier STYLE_ANTIQUE_ATLAS_LOCATION = Commonplace.id("textures/gui/atlas/style_antique_atlas.png");
 	private static final Identifier SLIDER_LOCATION = Commonplace.id("textures/gui/atlas/colour_slider.png");
-	private static final Identifier STYLE_BUTTON_LOCATION = Commonplace.id("textures/gui/atlas/style_button.png");
-	private static final Identifier STYLE_BUTTON_HOVERED_LOCATION = Commonplace.id("textures/gui/atlas/style_button_hovered.png");
+	private static final int ICON_SHADOW = 0x70000000;
 	private static final int SPRITE_SCALE = 3;
 	private static final int PENCIL_WIDTH = 18;
 	private static final int PENCIL_HEIGHT = 19;
@@ -90,16 +115,21 @@ public class AtlasMap extends AbstractWidget {
 	private static final int ANTIQUE_ICON_HEIGHT = 18;
 	private static final int SEA_LEVEL = 63;
 	private static int subtile = 4;
+	private static int lastColor = AtlasMarker.DEFAULT_COLOR;
 	private static @Nullable DynamicTexture raster;
 	private static AtlasMap.@Nullable RasterKey rasterKey;
 	private double centerX;
 	private double centerRow;
-	private @Nullable EditBox label;
-	private @Nullable AtlasMarker removing;
+	private double leftBlock;
+	private double topBlock;
+	private AtlasMap.@Nullable Editing editing;
+	private @Nullable AtlasMarker hoveredWaypoint;
+	private boolean listOpen;
+	private int listScroll;
+	private boolean pressed;
+	private double dragged;
 	private int cardX;
 	private int cardY;
-	private int markerX;
-	private int markerZ;
 	private boolean ink;
 	private boolean sliding;
 
@@ -107,14 +137,27 @@ public class AtlasMap extends AbstractWidget {
 		super(x, y, width, height, Component.translatable("commonplace.tab.atlas"));
 		Player player = Minecraft.getInstance().player;
 		this.ink = usesInk();
-		this.centerX = player.getX();
-		this.centerRow = this.ink ? InkMap.getV(player.getZ(), player.getY()) : player.getZ();
+		this.centerTo(player);
 		AtlasTextures.reload(Minecraft.getInstance().getResourceManager());
 		rasterKey = null;
 	}
 
 	public static boolean usesInk() {
-		return CommonplaceConfig.get().mapStyle == CommonplaceConfig.MapStyle.INK && Minecraft.getInstance().level.dimension() == Level.OVERWORLD;
+		return CommonplaceConfig.get().mapStyle == CommonplaceConfig.MapStyle.INK && hasInk();
+	}
+
+	private static boolean hasInk() {
+		return Minecraft.getInstance().level.dimension() == Level.OVERWORLD || Minecraft.getInstance().level.dimension() == Level.NETHER;
+	}
+
+	private void centerTo(final Player player) {
+		if (this.isOverworldMap()) {
+			this.centerX = player.getX() * NETHER_SCALE;
+			this.centerRow = this.getRow(this.centerX, player.getZ() * NETHER_SCALE);
+		} else {
+			this.centerX = player.getX();
+			this.centerRow = this.ink ? InkMap.getV(player.getZ(), player.getY()) : player.getZ();
+		}
 	}
 
 	private double blocksPerPixel() {
@@ -154,24 +197,32 @@ public class AtlasMap extends AbstractWidget {
 	}
 
 	private void extractOverlays(final GuiGraphicsExtractor graphics, final double leftBlock, final double topBlock, final double scale, final int mouseX, final int mouseY, final float a) {
-		this.extractStructureMarkers(graphics, leftBlock, topBlock, scale);
-		AtlasMarker hovered = this.extractMarkers(graphics, leftBlock, topBlock, scale, mouseX, mouseY);
+		this.leftBlock = leftBlock;
+		this.topBlock = topBlock;
+		if (!this.ink) {
+			this.extractStructureMarkers(graphics, leftBlock, topBlock, scale);
+		}
+
+		this.extractWaypoints(graphics, mouseX, mouseY);
 		this.extractPlayer(graphics, leftBlock, topBlock, scale);
 		if (this.ink) {
 			this.extractSlider(graphics, mouseX, mouseY);
 		}
 
-		if (Minecraft.getInstance().level.dimension() == Level.OVERWORLD) {
+		if (hasInk()) {
 			this.extractStyleButton(graphics, mouseX, mouseY);
 		}
 
+		this.extractListButton(graphics, mouseX, mouseY);
+		if (this.listOpen) {
+			this.extractList(graphics, mouseX, mouseY);
+		}
+
 		graphics.disableScissor();
-		if (this.label != null) {
-			this.extractPlaceCard(graphics, mouseX, mouseY, a);
-		} else if (this.removing != null) {
-			this.extractRemoveCard(graphics, mouseX, mouseY);
-		} else if (hovered != null) {
-			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, markerName(hovered), mouseX, mouseY);
+		if (this.editing != null) {
+			this.extractEditor(graphics, mouseX, mouseY, a);
+		} else if (this.hoveredWaypoint != null && !this.hoveredWaypoint.label().isEmpty() && this.isIdle()) {
+			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.literal(this.hoveredWaypoint.label()), mouseX, mouseY);
 		}
 	}
 
@@ -326,16 +377,20 @@ public class AtlasMap extends AbstractWidget {
 		float position = CommonplaceConfig.get().mapColour / CommonplaceConfig.MAX_MAP_COLOUR;
 		float tipX = x + TRACK_INSET + position * (SLIDER_WIDTH - TRACK_INSET * 2);
 		extractSprite(graphics, PENCIL_LOCATION, tipX - PENCIL_TIP_X / SPRITE_SCALE, y + SLIDER_HEIGHT / 2.0F - PENCIL_TIP_Y / SPRITE_SCALE, PENCIL_WIDTH, PENCIL_HEIGHT);
-		if (this.sliding || this.isOverSlider(mouseX, mouseY) && this.label == null && this.removing == null) {
+		if (this.sliding || this.isOverSlider(mouseX, mouseY) && this.editing == null) {
 			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.translatable("commonplace.atlas.colour", Math.round(CommonplaceConfig.get().mapColour * 100.0F)), mouseX, mouseY);
 		}
 	}
 
 	private static void extractSprite(final GuiGraphicsExtractor graphics, final Identifier sprite, final float x, final float y, final int width, final int height) {
+		extractSprite(graphics, sprite, x, y, width, height, -1);
+	}
+
+	private static void extractSprite(final GuiGraphicsExtractor graphics, final Identifier sprite, final float x, final float y, final int width, final int height, final int color) {
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(Math.round(x * SPRITE_SCALE) / (float)SPRITE_SCALE, Math.round(y * SPRITE_SCALE) / (float)SPRITE_SCALE);
 		graphics.pose().scale(1.0F / SPRITE_SCALE);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, sprite, 0, 0, 0.0F, 0.0F, width, height, width, height);
+		graphics.blit(RenderPipelines.GUI_TEXTURED, sprite, 0, 0, 0.0F, 0.0F, width, height, width, height, color);
 		graphics.pose().popMatrix();
 	}
 
@@ -344,7 +399,7 @@ public class AtlasMap extends AbstractWidget {
 	}
 
 	private boolean isOverStyleButton(final double mouseX, final double mouseY) {
-		return Minecraft.getInstance().level.dimension() == Level.OVERWORLD
+		return hasInk()
 			&& mouseX >= this.getStyleX()
 			&& mouseY >= this.getSliderY()
 			&& mouseX < this.getStyleX() + STYLE_WIDTH
@@ -354,38 +409,37 @@ public class AtlasMap extends AbstractWidget {
 	private void extractStyleButton(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
 		int x = this.getStyleX();
 		int y = this.getSliderY();
-		boolean hovered = this.isOverStyleButton(mouseX, mouseY) && this.label == null && this.removing == null;
-		graphics.blit(
-			RenderPipelines.GUI_TEXTURED,
-			hovered ? STYLE_BUTTON_HOVERED_LOCATION : STYLE_BUTTON_LOCATION,
-			x,
-			y,
-			0.0F,
-			0.0F,
-			STYLE_WIDTH,
-			SLIDER_HEIGHT,
-			STYLE_WIDTH * SPRITE_SCALE,
-			SLIDER_HEIGHT * SPRITE_SCALE,
-			STYLE_WIDTH * SPRITE_SCALE,
-			SLIDER_HEIGHT * SPRITE_SCALE
-		);
+		boolean hovered = this.isOverStyleButton(mouseX, mouseY) && this.isIdle();
 		int iconWidth = this.ink ? ANTIQUE_ICON_WIDTH : INK_ICON_WIDTH;
 		int iconHeight = this.ink ? ANTIQUE_ICON_HEIGHT : INK_ICON_HEIGHT;
+		Identifier icon = this.ink ? STYLE_ANTIQUE_ATLAS_LOCATION : STYLE_INK_LOCATION;
 		float iconX = x + (STYLE_WIDTH - (float)iconWidth / SPRITE_SCALE) / 2.0F;
-		float iconY = y + (SLIDER_HEIGHT - (float)iconHeight / SPRITE_SCALE) / 2.0F;
-		extractSprite(graphics, this.ink ? STYLE_ANTIQUE_ATLAS_LOCATION : STYLE_INK_LOCATION, iconX, iconY, iconWidth, iconHeight);
+		float iconY = y + (SLIDER_HEIGHT - (float)iconHeight / SPRITE_SCALE) / 2.0F - (hovered ? 1.0F / SPRITE_SCALE : 0.0F);
+		float shadow = (hovered ? 3.0F : 2.0F) / SPRITE_SCALE;
+		extractSprite(graphics, icon, iconX + shadow, iconY + shadow, iconWidth, iconHeight, ICON_SHADOW);
+		extractSprite(graphics, icon, iconX, iconY, iconWidth, iconHeight);
 		if (hovered) {
 			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.translatable(this.ink ? "commonplace.atlas.show_antique_atlas" : "commonplace.atlas.show_ink"), mouseX, mouseY);
 		}
 	}
 
 	private void switchStyle() {
+		double x = this.centerX;
 		double z = this.getBlockZ(this.centerX, this.centerRow);
+		boolean overworldMap = this.isOverworldMap();
 		CommonplaceConfig config = CommonplaceConfig.get();
 		config.mapStyle = this.ink ? CommonplaceConfig.MapStyle.ANTIQUE_ATLAS : CommonplaceConfig.MapStyle.INK;
 		config.save();
 		this.ink = !this.ink;
-		this.centerRow = this.getRow(this.centerX, z);
+		if (overworldMap != this.isOverworldMap()) {
+			double factor = overworldMap ? 1.0 / NETHER_SCALE : NETHER_SCALE;
+			x *= factor;
+			z *= factor;
+		}
+
+		this.closeEditor(true);
+		this.centerX = x;
+		this.centerRow = this.getRow(x, z);
 		rasterKey = null;
 	}
 
@@ -557,10 +611,6 @@ public class AtlasMap extends AbstractWidget {
 		return Mth.lerp(blend, noise(step, salt), noise(step + 1, salt)) * 2.0F - 1.0F;
 	}
 
-	private static Component markerName(final AtlasMarker marker) {
-		return marker.label().isEmpty() ? Component.translatable("commonplace.marker." + marker.type().getSerializedName()) : Component.literal(marker.label());
-	}
-
 	private void extractStructureMarkers(final GuiGraphicsExtractor graphics, final double leftBlock, final double topBlock, final double scale) {
 		AtlasTextures textures = AtlasTextures.get(Minecraft.getInstance().getResourceManager());
 		for (Long2ObjectMap.Entry<String> entry : ClientHandbook.get().atlas().getStructures().long2ObjectEntrySet()) {
@@ -576,86 +626,76 @@ public class AtlasMap extends AbstractWidget {
 		}
 	}
 
-	private @Nullable AtlasMarker extractMarkers(
-		final GuiGraphicsExtractor graphics, final double leftBlock, final double topBlock, final double scale, final int mouseX, final int mouseY
-	) {
-		AtlasMarker hovered = null;
-		for (AtlasMarker marker : ClientHandbook.get().atlas().getMarkers()) {
-			int x = (int)Math.round(this.getX() + (marker.x() + 0.5 - leftBlock) / scale) - marker.type().getAnchorX();
-			int y = (int)Math.round(this.getY() + (this.getRow(marker.x() + 0.5, marker.z() + 0.5) - topBlock) / scale) - marker.type().getAnchorY();
-			graphics.blit(RenderPipelines.GUI_TEXTURED, marker.type().getTexture(), x, y, 0.0F, 0.0F, MARKER_TEXTURE_SIZE, MARKER_TEXTURE_SIZE, MARKER_TEXTURE_SIZE, MARKER_TEXTURE_SIZE);
-			graphics.blit(RenderPipelines.GUI_TEXTURED, marker.type().getAccentTexture(), x, y, 0.0F, 0.0F, MARKER_TEXTURE_SIZE, MARKER_TEXTURE_SIZE, MARKER_TEXTURE_SIZE, MARKER_TEXTURE_SIZE, marker.type().getAccentColor());
-			x += MARKER_PADDING;
-			y += MARKER_PADDING;
-			if (mouseX >= x && mouseY >= y && mouseX < x + MARKER_SIZE && mouseY < y + MARKER_SIZE && this.isMouseOver(mouseX, mouseY)) {
-				hovered = marker;
+	private boolean isOverworldMap() {
+		return this.ink && Minecraft.getInstance().level.dimension() == Level.NETHER;
+	}
+
+	private List<AtlasMarker> getWaypoints() {
+		return ClientHandbook.get().atlas().getMarkers(this.isOverworldMap());
+	}
+
+	private static float getPinScale() {
+		int level = 0;
+		while (level < ZOOM_LEVELS.length - 1 && ZOOM_LEVELS[level] < subtile) {
+			level++;
+		}
+
+		return PIN_MIN_SCALE + (PIN_MAX_SCALE - PIN_MIN_SCALE) * level / (ZOOM_LEVELS.length - 1);
+	}
+
+	private float getScreenX(final double x) {
+		return (float)(this.getX() + (x + 0.5 - this.leftBlock) / this.blocksPerPixel());
+	}
+
+	private float getScreenY(final double x, final double z) {
+		return (float)(this.getY() + (this.getRow(x + 0.5, z + 0.5) - this.topBlock) / this.blocksPerPixel());
+	}
+
+	private void extractWaypoints(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+		this.hoveredWaypoint = null;
+		float scale = getPinScale();
+		for (AtlasMarker marker : this.getWaypoints()) {
+			boolean edited = this.editing != null && this.editing.id.equals(marker.id());
+			if (marker.hidden() && !edited) {
+				continue;
+			}
+
+			int color = edited ? this.editing.color : marker.color();
+			float x = this.getScreenX(marker.x());
+			float y = this.getScreenY(marker.x(), marker.z());
+			extractPin(graphics, x, y, scale, color);
+			if (this.isOverPin(x, y, scale, mouseX, mouseY)) {
+				this.hoveredWaypoint = marker;
 			}
 		}
 
-		return hovered;
-	}
-
-	private static void extractIcon(final GuiGraphicsExtractor graphics, final AtlasMarker.Type type, final int x, final int y) {
-		int padding = (MARKER_TEXTURE_SIZE - CELL) / 2;
-		graphics.blit(RenderPipelines.GUI_TEXTURED, type.getTexture(), x, y, padding, padding, CELL, CELL, MARKER_TEXTURE_SIZE, MARKER_TEXTURE_SIZE);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, type.getAccentTexture(), x, y, padding, padding, CELL, CELL, MARKER_TEXTURE_SIZE, MARKER_TEXTURE_SIZE, type.getAccentColor());
-	}
-
-	private void extractCard(final GuiGraphicsExtractor graphics, final int width, final int height) {
-		graphics.fill(this.cardX, this.cardY, this.cardX + width, this.cardY + height, CARD_EDGE);
-		graphics.fill(this.cardX + 1, this.cardY + 1, this.cardX + width - 1, this.cardY + height - 1, CARD_FILL);
-	}
-
-	private void extractPlaceCard(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-		this.extractCard(graphics, CARD_WIDTH, CARD_HEIGHT);
-		graphics.fill(this.cardX + 4, this.cardY + 16, this.cardX + CARD_WIDTH - 4, this.cardY + 17, HINT_COLOR);
-		this.label.extractRenderState(graphics, mouseX, mouseY, a);
-		if (this.label.getValue().isEmpty()) {
-			graphics.text(Minecraft.getInstance().font, Component.translatable("commonplace.atlas.label"), this.cardX + 5, this.cardY + 5, HINT_COLOR, false);
-		}
-
-		AtlasMarker.Type[] types = AtlasMarker.Type.values();
-		for (int i = 0; i < types.length; i++) {
-			int x = this.cardX + 4 + i % COLUMNS * CELL;
-			int y = this.cardY + 20 + i / COLUMNS * CELL;
-			boolean hovered = mouseX >= x && mouseY >= y && mouseX < x + CELL && mouseY < y + CELL;
-			if (hovered) {
-				graphics.fill(x, y, x + CELL, y + CELL, HIGHLIGHT);
-				graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.translatable("commonplace.marker." + types[i].getSerializedName()), mouseX, mouseY);
-			}
-
-			extractIcon(graphics, types[i], x, y);
+		if (this.editing != null && this.editing.added) {
+			extractPin(graphics, this.getScreenX(this.editing.x), this.getScreenY(this.editing.x, this.editing.z), scale, this.editing.color);
 		}
 	}
 
-	private void extractRemoveCard(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
-		this.extractCard(graphics, REMOVE_WIDTH, REMOVE_HEIGHT);
-		if (mouseX >= this.cardX && mouseY >= this.cardY && mouseX < this.cardX + REMOVE_WIDTH && mouseY < this.cardY + REMOVE_HEIGHT) {
-			graphics.fill(this.cardX + 1, this.cardY + 1, this.cardX + REMOVE_WIDTH - 1, this.cardY + REMOVE_HEIGHT - 1, HIGHLIGHT);
-		}
-
-		graphics.blit(RenderPipelines.GUI_TEXTURED, REMOVE_LOCATION, this.cardX + 3, this.cardY + 3, 0.0F, 0.0F, 16, 16, 16, 16);
-		graphics.text(Minecraft.getInstance().font, Component.translatable("commonplace.atlas.remove_marker"), this.cardX + 22, this.cardY + 7, RecipesPage.INK_COLOR, false);
+	private static void extractPin(final GuiGraphicsExtractor graphics, final float x, final float y, final float scale, final int color) {
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(x, y);
+		graphics.pose().scale(scale / SPRITE_SCALE);
+		graphics.pose().translate(-PIN_TIP_X, -PIN_TIP_Y);
+		graphics.blit(RenderPipelines.GUI_TEXTURED, PIN_FILL_LOCATION, 0, 0, 0.0F, 0.0F, PIN_WIDTH, PIN_HEIGHT, PIN_WIDTH, PIN_HEIGHT, ARGB.opaque(color));
+		graphics.blit(RenderPipelines.GUI_TEXTURED, PIN_OUTLINE_LOCATION, 0, 0, 0.0F, 0.0F, PIN_WIDTH, PIN_HEIGHT, PIN_WIDTH, PIN_HEIGHT);
+		graphics.pose().popMatrix();
 	}
 
-	private void openCard(final int x, final int y, final int width, final int height) {
-		this.cardX = Mth.clamp(x, this.getX(), this.getX() + this.width - width);
-		this.cardY = Mth.clamp(y, this.getY(), this.getY() + this.height - height);
+	private boolean isOverPin(final float x, final float y, final float scale, final double mouseX, final double mouseY) {
+		float width = PIN_WIDTH * scale / SPRITE_SCALE;
+		float height = PIN_HEIGHT * scale / SPRITE_SCALE;
+		return mouseX >= x - width / 2.0F && mouseX < x + width / 2.0F && mouseY >= y - height && mouseY < y + 1.0F && this.isMouseOver(mouseX, mouseY);
 	}
 
-	private void closeCard() {
-		this.label = null;
-		this.removing = null;
-	}
-
-	private @Nullable AtlasMarker markerAt(final double mouseX, final double mouseY) {
-		double scale = this.blocksPerPixel();
-		double leftBlock = this.centerX - this.width / 2.0 * scale;
-		double topBlock = this.centerRow - this.height / 2.0 * scale;
-		for (AtlasMarker marker : ClientHandbook.get().atlas().getMarkers().reversed()) {
-			double x = this.getX() + (marker.x() + 0.5 - leftBlock) / scale - marker.type().getAnchorX() + MARKER_PADDING;
-			double y = this.getY() + (this.getRow(marker.x() + 0.5, marker.z() + 0.5) - topBlock) / scale - marker.type().getAnchorY() + MARKER_PADDING;
-			if (mouseX >= x && mouseY >= y && mouseX < x + MARKER_SIZE && mouseY < y + MARKER_SIZE) {
+	private @Nullable AtlasMarker waypointAt(final double mouseX, final double mouseY) {
+		float scale = getPinScale();
+		List<AtlasMarker> waypoints = this.getWaypoints();
+		for (int i = waypoints.size() - 1; i >= 0; i--) {
+			AtlasMarker marker = waypoints.get(i);
+			if (!marker.hidden() && this.isOverPin(this.getScreenX(marker.x()), this.getScreenY(marker.x(), marker.z()), scale, mouseX, mouseY)) {
 				return marker;
 			}
 		}
@@ -663,101 +703,279 @@ public class AtlasMap extends AbstractWidget {
 		return null;
 	}
 
-	@Override
-	public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-		if (!this.isMouseOver(event.x(), event.y())) {
-			this.closeCard();
+	private void edit(final AtlasMarker marker) {
+		this.openEditor(new AtlasMap.Editing(marker.id(), marker.x(), marker.z(), marker.label(), marker.color(), marker.hidden(), false));
+	}
+
+	private void addWaypoint(final double mouseX, final double mouseY) {
+		double scale = this.blocksPerPixel();
+		int x = Mth.floor(this.centerX + (mouseX - this.getX() - this.width / 2.0) * scale);
+		int z = Mth.floor(this.getBlockZ(x + 0.5, this.centerRow + (mouseY - this.getY() - this.height / 2.0) * scale));
+		this.openEditor(new AtlasMap.Editing(UUID.randomUUID(), x, z, "", lastColor, false, true));
+	}
+
+	private void openEditor(final AtlasMap.Editing editing) {
+		this.editing = editing;
+		float x = this.getScreenX(editing.x);
+		float y = this.getScreenY(editing.x, editing.z);
+		this.cardX = Mth.clamp(Math.round(x) + 6, this.getX(), this.getX() + this.width - EDITOR_WIDTH);
+		this.cardY = Mth.clamp(Math.round(y) - EDITOR_HEIGHT / 2, this.getY(), this.getY() + this.height - EDITOR_HEIGHT);
+		EditBox name = new EditBox(Minecraft.getInstance().font, this.cardX + 7, this.cardY + 7, EDITOR_WIDTH - 14, 10, Component.translatable("commonplace.atlas.label"));
+		name.setMaxLength(AtlasMarker.MAX_LABEL_LENGTH);
+		name.setBordered(false);
+		name.setTextColor(RecipesPage.INK_COLOR);
+		name.setTextShadow(false);
+		name.setValue(editing.name);
+		name.setFocused(true);
+		editing.box = name;
+	}
+
+	private void closeEditor(final boolean save) {
+		AtlasMap.Editing editing = this.editing;
+		this.editing = null;
+		if (editing == null || !save) {
+			return;
+		}
+
+		lastColor = editing.color;
+		ClientPlayNetworking.send(new SaveAtlasMarkerPayload(editing.id, this.isOverworldMap(), editing.x, editing.z, editing.box.getValue(), editing.color, editing.hidden));
+	}
+
+	private void extractEditor(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+		AtlasMap.Editing editing = this.editing;
+		extractCard(graphics, EDITOR_CARD_LOCATION, this.cardX, this.cardY, EDITOR_WIDTH, EDITOR_HEIGHT);
+		graphics.fill(this.cardX + 6, this.cardY + 17, this.cardX + EDITOR_WIDTH - 6, this.cardY + 18, HINT_COLOR);
+		editing.box.extractRenderState(graphics, mouseX, mouseY, a);
+		if (editing.box.getValue().isEmpty()) {
+			graphics.text(Minecraft.getInstance().font, Component.translatable("commonplace.atlas.label"), this.cardX + 7, this.cardY + 7, HINT_COLOR, false);
+		}
+
+		for (int i = 0; i < WAYPOINT_COLORS.length; i++) {
+			int x = this.cardX + SWATCH_LEFT + i * SWATCH_STEP;
+			int y = this.cardY + SWATCH_TOP;
+			extractSprite(graphics, SWATCH_FILL_LOCATION, x, y, SWATCH_SIZE * SPRITE_SCALE, SWATCH_SIZE * SPRITE_SCALE, ARGB.opaque(WAYPOINT_COLORS[i]));
+			extractSprite(graphics, SWATCH_OUTLINE_LOCATION, x, y, SWATCH_SIZE * SPRITE_SCALE, SWATCH_SIZE * SPRITE_SCALE, -1);
+			if (WAYPOINT_COLORS[i] == editing.color) {
+				extractSprite(graphics, SWATCH_SELECTED_LOCATION, x - 1, y - 1, (SWATCH_SIZE + 2) * SPRITE_SCALE, (SWATCH_SIZE + 2) * SPRITE_SCALE, -1);
+			}
+		}
+
+		int iconY = this.cardY + EDITOR_HEIGHT - 11;
+		extractSprite(graphics, editing.hidden ? EYE_CLOSED_LOCATION : EYE_OPEN_LOCATION, this.cardX + 7, iconY + 1, 21, 15, -1);
+		graphics.text(
+			Minecraft.getInstance().font, Component.translatable(editing.hidden ? "commonplace.atlas.hidden" : "commonplace.atlas.shown"), this.cardX + 17, iconY, RecipesPage.INK_COLOR, false
+		);
+		if (!editing.added) {
+			extractSprite(graphics, REMOVE_LOCATION, this.cardX + EDITOR_WIDTH - 13, iconY, 18, 21, -1);
+			if (isInside(mouseX, mouseY, this.cardX + EDITOR_WIDTH - 15, iconY - 1, 10, 10)) {
+				graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.translatable("commonplace.atlas.remove_marker"), mouseX, mouseY);
+			}
+		}
+	}
+
+	private boolean clickEditor(final double mouseX, final double mouseY) {
+		AtlasMap.Editing editing = this.editing;
+		if (!isInside(mouseX, mouseY, this.cardX, this.cardY, EDITOR_WIDTH, EDITOR_HEIGHT)) {
 			return false;
 		}
 
-		if (this.label != null && this.clickPlaceCard(event)) {
+		for (int i = 0; i < WAYPOINT_COLORS.length; i++) {
+			if (isInside(mouseX, mouseY, this.cardX + SWATCH_LEFT + i * SWATCH_STEP - 1, this.cardY + SWATCH_TOP - 1, SWATCH_SIZE + 2, SWATCH_SIZE + 2)) {
+				editing.color = WAYPOINT_COLORS[i];
+				return true;
+			}
+		}
+
+		int iconY = this.cardY + EDITOR_HEIGHT - 11;
+		if (isInside(mouseX, mouseY, this.cardX + 5, iconY - 1, 50, 10)) {
+			editing.hidden = !editing.hidden;
+		} else if (!editing.added && isInside(mouseX, mouseY, this.cardX + EDITOR_WIDTH - 15, iconY - 1, 10, 10)) {
+			ClientPlayNetworking.send(new RemoveAtlasMarkerPayload(editing.id));
+			this.closeEditor(false);
+		}
+
+		return true;
+	}
+
+	private int getListX() {
+		return this.getStyleX() - STYLE_GAP - LIST_BUTTON_WIDTH;
+	}
+
+	private int getListButtonY() {
+		return this.getY() + this.height - SLIDER_MARGIN - LIST_BUTTON_HEIGHT;
+	}
+
+	private int getListPanelX() {
+		return this.getX() + this.width - SLIDER_MARGIN - LIST_WIDTH;
+	}
+
+	private int getListPanelY() {
+		return this.getListButtonY() - 2 - LIST_HEIGHT;
+	}
+
+	private void extractListButton(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+		int x = this.getListX();
+		int y = this.getListButtonY();
+		boolean hovered = this.isIdle() && isInside(mouseX, mouseY, x, y, LIST_BUTTON_WIDTH, LIST_BUTTON_HEIGHT);
+		extractCard(graphics, hovered || this.listOpen ? LIST_BUTTON_HOVERED_LOCATION : LIST_BUTTON_LOCATION, x, y, LIST_BUTTON_WIDTH, LIST_BUTTON_HEIGHT);
+		extractSprite(graphics, LIST_ICON_LOCATION, x + 2, y + 2, 27, 21, -1);
+		if (hovered) {
+			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.translatable("commonplace.atlas.waypoints"), mouseX, mouseY);
+		}
+	}
+
+	private void extractList(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+		int x = this.getListPanelX();
+		int y = this.getListPanelY();
+		Font font = Minecraft.getInstance().font;
+		extractCard(graphics, LIST_CARD_LOCATION, x, y, LIST_WIDTH, LIST_HEIGHT);
+		graphics.text(font, Component.translatable("commonplace.atlas.waypoints"), x + 7, y + 6, RecipesPage.INK_COLOR, false);
+		graphics.fill(x + 6, y + 16, x + LIST_WIDTH - 6, y + 17, HINT_COLOR);
+		List<AtlasMarker> waypoints = this.getWaypoints();
+		if (waypoints.isEmpty()) {
+			graphics.text(font, Component.translatable("commonplace.atlas.no_waypoints"), x + 7, y + 21, HINT_COLOR, false);
+			return;
+		}
+
+		this.listScroll = Mth.clamp(this.listScroll, 0, Math.max(0, waypoints.size() - LIST_ROWS));
+		for (int row = 0; row < LIST_ROWS && row + this.listScroll < waypoints.size(); row++) {
+			AtlasMarker marker = waypoints.get(row + this.listScroll);
+			int rowY = y + LIST_TOP + row * LIST_ROW_HEIGHT;
+			if (this.isIdle() && isInside(mouseX, mouseY, x + 4, rowY - 1, LIST_WIDTH - 8, LIST_ROW_HEIGHT)) {
+				graphics.fill(x + 4, rowY - 1, x + LIST_WIDTH - 4, rowY + LIST_ROW_HEIGHT - 1, HIGHLIGHT);
+			}
+
+			extractSprite(graphics, SWATCH_FILL_LOCATION, x + 6, rowY, 21, 21, ARGB.opaque(marker.color()));
+			extractSprite(graphics, SWATCH_OUTLINE_LOCATION, x + 6, rowY, 21, 21, -1);
+			String name = marker.label().isEmpty() ? Component.translatable("commonplace.atlas.unnamed").getString() : marker.label();
+			graphics.text(font, font.plainSubstrByWidth(name, LIST_WIDTH - 36), x + 16, rowY, marker.hidden() ? HINT_COLOR : RecipesPage.INK_COLOR, false);
+			extractSprite(graphics, marker.hidden() ? EYE_CLOSED_LOCATION : EYE_OPEN_LOCATION, x + LIST_WIDTH - 15, rowY + 1, 21, 15, -1);
+		}
+	}
+
+	private boolean clickList(final double mouseX, final double mouseY) {
+		int x = this.getListPanelX();
+		int y = this.getListPanelY();
+		if (!isInside(mouseX, mouseY, x, y, LIST_WIDTH, LIST_HEIGHT)) {
+			return false;
+		}
+
+		List<AtlasMarker> waypoints = this.getWaypoints();
+		int row = Mth.floor((mouseY - y - LIST_TOP + 1) / LIST_ROW_HEIGHT);
+		if (mouseY < y + LIST_TOP - 1 || row < 0 || row >= LIST_ROWS || row + this.listScroll >= waypoints.size()) {
 			return true;
 		}
 
-		if (this.label == null && this.removing == null && event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.isOverStyleButton(event.x(), event.y())) {
+		AtlasMarker marker = waypoints.get(row + this.listScroll);
+		if (mouseX >= x + LIST_WIDTH - 18) {
+			ClientPlayNetworking.send(new SaveAtlasMarkerPayload(marker.id(), this.isOverworldMap(), marker.x(), marker.z(), marker.label(), marker.color(), !marker.hidden()));
+		} else {
+			this.centerX = marker.x() + 0.5;
+			this.centerRow = this.getRow(marker.x() + 0.5, marker.z() + 0.5);
+		}
+
+		return true;
+	}
+
+	private boolean isIdle() {
+		return this.editing == null && !this.sliding;
+	}
+
+	private static boolean isInside(final double mouseX, final double mouseY, final int x, final int y, final int width, final int height) {
+		return mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height;
+	}
+
+	private static void extractCard(final GuiGraphicsExtractor graphics, final Identifier sprite, final int x, final int y, final int width, final int height) {
+		graphics.blit(RenderPipelines.GUI_TEXTURED, sprite, x, y, 0.0F, 0.0F, width, height, width * SPRITE_SCALE, height * SPRITE_SCALE, width * SPRITE_SCALE, height * SPRITE_SCALE);
+	}
+
+	@Override
+	public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
+		this.pressed = false;
+		if (!this.isMouseOver(event.x(), event.y())) {
+			this.closeEditor(true);
+			return false;
+		}
+
+		if (this.editing != null) {
+			if (!this.clickEditor(event.x(), event.y())) {
+				this.closeEditor(true);
+			}
+
+			return true;
+		}
+
+		boolean left = event.button() == InputConstants.MOUSE_BUTTON_LEFT;
+		if (left && this.isOverStyleButton(event.x(), event.y())) {
 			this.switchStyle();
 			return true;
 		}
 
-		if (this.label == null && this.removing == null && event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.isOverSlider(event.x(), event.y())) {
+		if (left && isInside(event.x(), event.y(), this.getListX(), this.getListButtonY(), LIST_BUTTON_WIDTH, LIST_BUTTON_HEIGHT)) {
+			this.listOpen = !this.listOpen;
+			return true;
+		}
+
+		if (this.listOpen && this.clickList(event.x(), event.y())) {
+			return true;
+		}
+
+		if (left && this.isOverSlider(event.x(), event.y())) {
 			this.sliding = true;
 			this.slide(event.x());
 			return true;
 		}
 
-		if (this.removing != null && event.x() >= this.cardX && event.y() >= this.cardY && event.x() < this.cardX + REMOVE_WIDTH && event.y() < this.cardY + REMOVE_HEIGHT) {
-			ClientPlayNetworking.send(new RemoveAtlasMarkerPayload(this.removing.id()));
-			this.closeCard();
+		if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
+			this.clickMap(event.x(), event.y());
 			return true;
 		}
 
-		this.closeCard();
-		if (event.button() != InputConstants.MOUSE_BUTTON_RIGHT) {
-			return super.mouseClicked(event, doubleClick);
-		}
-
-		AtlasMarker marker = this.markerAt(event.x(), event.y());
-		if (marker != null) {
-			this.removing = marker;
-			this.openCard((int)event.x(), (int)event.y(), REMOVE_WIDTH, REMOVE_HEIGHT);
-			return true;
-		}
-
-		double scale = this.blocksPerPixel();
-		this.markerX = Mth.floor(this.centerX + (event.x() - this.getX() - this.width / 2.0) * scale);
-		this.markerZ = Mth.floor(this.getBlockZ(this.markerX + 0.5, this.centerRow + (event.y() - this.getY() - this.height / 2.0) * scale));
-		this.openCard((int)event.x(), (int)event.y(), CARD_WIDTH, CARD_HEIGHT);
-		this.label = new EditBox(Minecraft.getInstance().font, this.cardX + 5, this.cardY + 5, CARD_WIDTH - 10, 10, Component.translatable("commonplace.atlas.label"));
-		this.label.setMaxLength(AtlasMarker.MAX_LABEL_LENGTH);
-		this.label.setBordered(false);
-		this.label.setTextColor(RecipesPage.INK_COLOR);
-		this.label.setTextShadow(false);
-		this.label.setFocused(true);
-		return true;
+		this.pressed = left;
+		this.dragged = 0.0;
+		return super.mouseClicked(event, doubleClick);
 	}
 
-	private boolean clickPlaceCard(final MouseButtonEvent event) {
-		double x = event.x() - this.cardX - 4;
-		double y = event.y() - this.cardY - 20;
-		if (event.x() < this.cardX || event.y() < this.cardY || event.x() >= this.cardX + CARD_WIDTH || event.y() >= this.cardY + CARD_HEIGHT) {
-			return false;
+	private void clickMap(final double mouseX, final double mouseY) {
+		AtlasMarker marker = this.waypointAt(mouseX, mouseY);
+		if (marker != null) {
+			this.edit(marker);
+		} else {
+			this.addWaypoint(mouseX, mouseY);
 		}
-
-		AtlasMarker.Type[] types = AtlasMarker.Type.values();
-		int index = x >= 0 && y >= 0 && x < COLUMNS * CELL ? (int)(y / CELL) * COLUMNS + (int)(x / CELL) : -1;
-		if (index >= 0 && index < types.length) {
-			ClientPlayNetworking.send(new PlaceAtlasMarkerPayload(types[index], this.markerX, this.markerZ, this.label.getValue()));
-			this.closeCard();
-		}
-
-		return true;
 	}
 
 	@Override
 	public boolean keyPressed(final KeyEvent event) {
-		if (this.label != null && event.key() == InputConstants.KEY_ESCAPE) {
-			this.closeCard();
+		if (this.editing == null) {
+			return false;
+		}
+
+		if (event.key() == InputConstants.KEY_ESCAPE) {
+			this.closeEditor(false);
 			return true;
 		}
 
-		if (this.label != null && event.key() == InputConstants.KEY_RETURN) {
-			ClientPlayNetworking.send(new PlaceAtlasMarkerPayload(AtlasMarker.Type.POINT, this.markerX, this.markerZ, this.label.getValue()));
-			this.closeCard();
+		if (event.key() == InputConstants.KEY_RETURN) {
+			this.closeEditor(true);
 			return true;
 		}
 
-		return this.label != null && this.label.keyPressed(event);
+		return this.editing.box.keyPressed(event);
 	}
 
 	@Override
 	public boolean charTyped(final CharacterEvent event) {
-		return this.label != null && this.label.charTyped(event);
+		return this.editing != null && this.editing.box.charTyped(event);
 	}
 
 	private void extractPlayer(final GuiGraphicsExtractor graphics, final double leftBlock, final double topBlock, final double scale) {
 		Player player = Minecraft.getInstance().player;
-		float x = (float)(this.getX() + (player.getX() - leftBlock) / scale);
-		float y = (float)(this.getY() + (this.getRow(player.getX(), player.getZ(), player.getY()) - topBlock) / scale);
+		double worldScale = this.isOverworldMap() ? NETHER_SCALE : 1.0;
+		double playerX = player.getX() * worldScale;
+		double playerZ = player.getZ() * worldScale;
+		float x = (float)(this.getX() + (playerX - leftBlock) / scale);
+		float y = (float)(this.getY() + (this.getRow(playerX, playerZ, this.isOverworldMap() ? this.getGroundY(playerX, playerZ) : player.getY()) - topBlock) / scale);
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(x, y);
 		graphics.pose().rotate((float)Math.toRadians(player.getYRot() + 180.0F));
@@ -773,6 +991,15 @@ public class AtlasMap extends AbstractWidget {
 			return true;
 		}
 
+		if (this.pressed && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+			this.pressed = false;
+			if (this.dragged < CLICK_SLOP) {
+				this.clickMap(event.x(), event.y());
+			}
+
+			return true;
+		}
+
 		return super.mouseReleased(event);
 	}
 
@@ -783,29 +1010,55 @@ public class AtlasMap extends AbstractWidget {
 			return;
 		}
 
-		if (this.label != null || this.removing != null) {
+		if (!this.pressed) {
 			return;
 		}
 
+		this.dragged += Math.abs(dx) + Math.abs(dy);
 		this.centerX -= dx * this.blocksPerPixel();
 		this.centerRow -= dy * this.blocksPerPixel();
 	}
 
 	@Override
 	public boolean mouseScrolled(final double x, final double y, final double scrollX, final double scrollY) {
+		if (this.listOpen && isInside(x, y, this.getListPanelX(), this.getListPanelY(), LIST_WIDTH, LIST_HEIGHT)) {
+			this.listScroll -= (int)Math.signum(scrollY);
+			return true;
+		}
+
 		int level = 0;
 		while (level < ZOOM_LEVELS.length - 1 && ZOOM_LEVELS[level] < subtile) {
 			level++;
 		}
 
 		subtile = ZOOM_LEVELS[Mth.clamp(level + (scrollY > 0 ? 1 : scrollY < 0 ? -1 : 0), 0, ZOOM_LEVELS.length - 1)];
-
 		return true;
 	}
 
 	@Override
 	protected void updateWidgetNarration(final NarrationElementOutput output) {
 		this.defaultButtonNarrationText(output);
+	}
+
+	private static class Editing {
+		private final UUID id;
+		private final int x;
+		private final int z;
+		private final String name;
+		private final boolean added;
+		private int color;
+		private boolean hidden;
+		private EditBox box;
+
+		private Editing(final UUID id, final int x, final int z, final String name, final int color, final boolean hidden, final boolean added) {
+			this.id = id;
+			this.x = x;
+			this.z = z;
+			this.name = name;
+			this.color = color;
+			this.hidden = hidden;
+			this.added = added;
+		}
 	}
 
 	private record RasterKey(

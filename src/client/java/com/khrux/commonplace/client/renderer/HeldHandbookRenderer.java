@@ -48,7 +48,10 @@ public class HeldHandbookRenderer {
 	private static final RenderType ATLAS_BOOK = RenderTypes.text(HandbookScreen.ATLAS_BOOK_LOCATION);
 	private static final RenderType COVER = RenderTypes.text(HandbookScreen.COVER_LOCATION);
 	private static final RenderType INK = RenderTypes.text(Commonplace.id("textures/gui/ink.png"));
-	private static final float HELD_MARKER_SIZE = 16.0F;
+	private static final float HELD_PIN_WIDTH = 7.0F;
+	private static final float HELD_PIN_HEIGHT = 9.0F;
+	private static final RenderType PIN_FILL = RenderTypes.text(Commonplace.id("textures/gui/atlas/waypoint_fill.png"));
+	private static final RenderType PIN_OUTLINE = RenderTypes.text(Commonplace.id("textures/gui/atlas/waypoint_outline.png"));
 	private static final RenderType ATLAS_PLAYER = RenderTypes.text(Commonplace.id("textures/gui/atlas/player.png"));
 	private static final int MAP_LEFT = 14;
 	private static final int MAP_TOP = 7;
@@ -372,15 +375,19 @@ public class HeldHandbookRenderer {
 		final double topBlock,
 		final double blocksPerUnit
 	) {
-		for (AtlasMarker marker : ClientHandbook.get().atlas().getMarkers()) {
-			float x = (float)(MAP_LEFT + (marker.x() + 0.5 - leftBlock) / blocksPerUnit) - marker.type().getAnchorX() / 2.0F;
-			float y = (float)(MAP_TOP + (marker.z() + 0.5 - topBlock) / blocksPerUnit) - marker.type().getAnchorY() / 2.0F;
-			float center = x + HELD_MARKER_SIZE / 2.0F;
-			if (center >= minX && center < maxX && x >= MAP_LEFT && y >= MAP_TOP && x + HELD_MARKER_SIZE <= MAP_RIGHT && y + HELD_MARKER_SIZE <= MAP_BOTTOM) {
+		for (AtlasMarker marker : ClientHandbook.get().atlas().getMarkers(false)) {
+			if (marker.hidden()) {
+				continue;
+			}
+
+			float x = (float)(MAP_LEFT + (marker.x() + 0.5 - leftBlock) / blocksPerUnit) - HELD_PIN_WIDTH / 2.0F;
+			float y = (float)(MAP_TOP + (marker.z() + 0.5 - topBlock) / blocksPerUnit) - HELD_PIN_HEIGHT;
+			float center = x + HELD_PIN_WIDTH / 2.0F;
+			if (center >= minX && center < maxX && x >= MAP_LEFT && y >= MAP_TOP && x + HELD_PIN_WIDTH <= MAP_RIGHT && y + HELD_PIN_HEIGHT <= MAP_BOTTOM) {
 				poseStack.pushPose();
 				poseStack.translate(0.0F, 0.0F, -0.005F);
-				quad(poseStack, submitNodeCollector, RenderTypes.text(marker.type().getTexture()), x, y, x + HELD_MARKER_SIZE, y + HELD_MARKER_SIZE, lightCoords, -1);
-				quad(poseStack, submitNodeCollector, RenderTypes.text(marker.type().getAccentTexture()), x, y, x + HELD_MARKER_SIZE, y + HELD_MARKER_SIZE, lightCoords, marker.type().getAccentColor());
+				quad(poseStack, submitNodeCollector, PIN_FILL, x, y, x + HELD_PIN_WIDTH, y + HELD_PIN_HEIGHT, lightCoords, ARGB.opaque(marker.color()));
+				quad(poseStack, submitNodeCollector, PIN_OUTLINE, x, y, x + HELD_PIN_WIDTH, y + HELD_PIN_HEIGHT, lightCoords, -1);
 				poseStack.popPose();
 			}
 		}

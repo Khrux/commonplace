@@ -43,7 +43,7 @@ public class CommonplaceClient implements ClientModInitializer {
 		PageSnapshot.bootstrap();
 		ClientPlayNetworking.registerGlobalReceiver(AtlasTilesPayload.TYPE, (payload, context) -> ClientHandbook.get().atlas().receive(payload));
 		ClientPlayNetworking.registerGlobalReceiver(AtlasColumnsPayload.TYPE, (payload, context) -> ClientHandbook.get().atlas().receiveColumns(payload));
-		ClientPlayNetworking.registerGlobalReceiver(AtlasMarkersPayload.TYPE, (payload, context) -> ClientHandbook.get().atlas().receiveMarkers(payload.markers()));
+		ClientPlayNetworking.registerGlobalReceiver(AtlasMarkersPayload.TYPE, (payload, context) -> ClientHandbook.get().atlas().receiveMarkers(payload));
 		ClientPlayNetworking.registerGlobalReceiver(PassphraseSlotsPayload.TYPE, (payload, context) -> ClientHandbook.get().passphrases().receive(payload));
 		ClientPlayNetworking.registerGlobalReceiver(SheenPayload.TYPE, (payload, context) -> ClientHandbook.get().sheen().receive(payload));
 		UseItemCallback.EVENT.register(CommonplaceClient::useHandbook);

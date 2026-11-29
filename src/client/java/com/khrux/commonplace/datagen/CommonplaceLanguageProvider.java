@@ -52,6 +52,11 @@ public class CommonplaceLanguageProvider extends FabricLanguageProvider {
 		translationBuilder.add("options.commonplace.map_style.ink", "Ink");
 		translationBuilder.add("options.commonplace.map_style.antique_atlas", "Antique Atlas");
 		translationBuilder.add("commonplace.atlas.colour", "Colour: %s%%");
+		translationBuilder.add("commonplace.atlas.hidden", "Hidden");
+		translationBuilder.add("commonplace.atlas.shown", "Shown");
+		translationBuilder.add("commonplace.atlas.waypoints", "Waypoints");
+		translationBuilder.add("commonplace.atlas.no_waypoints", "Click the map to add one");
+		translationBuilder.add("commonplace.atlas.unnamed", "Unnamed");
 		translationBuilder.add("commonplace.atlas.show_ink", "Ink map");
 		translationBuilder.add("commonplace.atlas.show_antique_atlas", "Antique Atlas map");
 		translationBuilder.add(CommonplaceItems.ENDER_QUILL, "Ender Quill");
@@ -104,7 +109,7 @@ public class CommonplaceLanguageProvider extends FabricLanguageProvider {
 		translationBuilder.add("commonplace.marker.skull", "Danger");
 		translationBuilder.add("commonplace.marker.red_x_small", "Small X");
 		translationBuilder.add("commonplace.marker.red_x_large", "X Marks the Spot");
-		translationBuilder.add("commonplace.atlas.label", "Label...");
+		translationBuilder.add("commonplace.atlas.label", "Name...");
 		translationBuilder.add("commonplace.compass.coordinates", "X %s  Y %s  Z %s");
 		translationBuilder.add("key.category.commonplace.commonplace", "Commonplace");
 		translationBuilder.add("key.commonplace.spyglass_zoom", "Spyglass Zoom (Handbook slot)");

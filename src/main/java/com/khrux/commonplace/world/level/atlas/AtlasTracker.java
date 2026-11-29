@@ -3,7 +3,7 @@ package com.khrux.commonplace.world.level.atlas;
 import com.khrux.commonplace.network.protocol.AtlasColumnsPayload;
 import com.khrux.commonplace.network.protocol.AtlasMarkersPayload;
 import com.khrux.commonplace.network.protocol.AtlasTilesPayload;
-import com.khrux.commonplace.network.protocol.PlaceAtlasMarkerPayload;
+import com.khrux.commonplace.network.protocol.SaveAtlasMarkerPayload;
 import com.khrux.commonplace.network.protocol.RemoveAtlasMarkerPayload;
 import com.khrux.commonplace.world.entity.player.CommonplaceAttachmentTypes;
 import com.khrux.commonplace.world.level.syndicate.Syndication;
@@ -46,9 +46,9 @@ public class AtlasTracker {
 		PayloadTypeRegistry.clientboundPlay().register(AtlasTilesPayload.TYPE, AtlasTilesPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AtlasColumnsPayload.TYPE, AtlasColumnsPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AtlasMarkersPayload.TYPE, AtlasMarkersPayload.STREAM_CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(PlaceAtlasMarkerPayload.TYPE, PlaceAtlasMarkerPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(SaveAtlasMarkerPayload.TYPE, SaveAtlasMarkerPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(RemoveAtlasMarkerPayload.TYPE, RemoveAtlasMarkerPayload.STREAM_CODEC);
-		ServerPlayNetworking.registerGlobalReceiver(PlaceAtlasMarkerPayload.TYPE, (payload, context) -> placeMarker(context.player(), payload));
+		ServerPlayNetworking.registerGlobalReceiver(SaveAtlasMarkerPayload.TYPE, (payload, context) -> saveMarker(context.player(), payload));
 		ServerPlayNetworking.registerGlobalReceiver(RemoveAtlasMarkerPayload.TYPE, (payload, context) -> removeMarker(context.player(), payload.id()));
 		ServerTickEvents.END_SERVER_TICK.register(AtlasTracker::tick);
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> structures = AtlasStructures.load(server.getResourceManager()));
@@ -161,15 +161,12 @@ public class AtlasTracker {
 		WorldAtlas atlas = getAtlas(player.level());
 		LongArrayList positions = new LongArrayList();
 		IntArrayList tiles = new IntArrayList();
-		LongArrayList revealed = new LongArrayList();
 		LongIterator iterator = received.iterator();
 		while (iterator.hasNext()) {
 			long pos = iterator.nextLong();
 			if (!explored.add(pos) || !current) {
 				continue;
 			}
-
-			revealed.add(pos);
 
 			int tile = atlas.getTile(pos);
 			if (tile == WorldAtlas.NO_TILE) {
@@ -189,8 +186,8 @@ public class AtlasTracker {
 			send(player, false, atlas, positions, tiles);
 		}
 
-		if (!revealed.isEmpty() && player.level().dimension() == Level.OVERWORLD) {
-			sendColumns(player, false, atlas, revealed);
+		if (dimension.equals(Level.OVERWORLD.identifier().toString())) {
+			sendColumns(player, false, getAtlas(player.level().getServer().overworld()), new LongArrayList(received));
 		}
 	}
 
@@ -221,43 +218,63 @@ public class AtlasTracker {
 			send(player, reset, atlas, positions, tiles);
 		}
 
-		LongArrayList explored = player.level().dimension() == Level.OVERWORLD ? new LongArrayList(getExplored(player)) : new LongArrayList();
-		sendColumns(player, true, atlas, explored);
+		LongArrayList explored = new LongArrayList(player.getAttachedOrCreate(CommonplaceAttachmentTypes.EXPLORED).get(Level.OVERWORLD.identifier().toString()));
+		sendColumns(player, true, getAtlas(player.level().getServer().overworld()), explored);
 		sendMarkers(player);
 	}
 
-	private static void placeMarker(final ServerPlayer player, final PlaceAtlasMarkerPayload payload) {
+	private static void saveMarker(final ServerPlayer player, final SaveAtlasMarkerPayload payload) {
 		if (!Level.isInSpawnableBounds(new BlockPos(payload.x(), 0, payload.z()))) {
 			return;
 		}
 
-		ServerLevel level = player.level();
+		ServerLevel level = payload.overworld() ? player.level().getServer().overworld() : player.level();
 		List<AtlasMarker> markers = new ArrayList<>(level.getAttachedOrCreate(CommonplaceAttachmentTypes.ATLAS_MARKERS));
 		UUID owner = player.getUUID();
+		String label = StringUtil.filterText(payload.label()).strip();
+		for (int i = 0; i < markers.size(); i++) {
+			AtlasMarker marker = markers.get(i);
+			if (marker.id().equals(payload.id())) {
+				if (!marker.owner().equals(owner)) {
+					return;
+				}
+
+				markers.set(i, new AtlasMarker(marker.id(), owner, marker.type(), payload.x(), payload.z(), label, payload.color() & 0xFFFFFF, payload.hidden()));
+				level.setAttached(CommonplaceAttachmentTypes.ATLAS_MARKERS, List.copyOf(markers));
+				sendMarkers(player);
+				return;
+			}
+		}
+
 		if (markers.stream().filter(marker -> marker.owner().equals(owner)).count() >= MAX_MARKERS) {
 			return;
 		}
 
-		String label = StringUtil.filterText(payload.label()).strip();
-		markers.add(new AtlasMarker(UUID.randomUUID(), owner, payload.markerType(), payload.x(), payload.z(), label));
+		markers.add(new AtlasMarker(payload.id(), owner, AtlasMarker.Type.POINT, payload.x(), payload.z(), label, payload.color() & 0xFFFFFF, payload.hidden()));
 		level.setAttached(CommonplaceAttachmentTypes.ATLAS_MARKERS, List.copyOf(markers));
 		sendMarkers(player);
 	}
 
 	private static void removeMarker(final ServerPlayer player, final UUID id) {
-		ServerLevel level = player.level();
-		List<AtlasMarker> markers = new ArrayList<>(level.getAttachedOrCreate(CommonplaceAttachmentTypes.ATLAS_MARKERS));
-		if (markers.removeIf(marker -> marker.id().equals(id) && marker.owner().equals(player.getUUID()))) {
-			level.setAttached(CommonplaceAttachmentTypes.ATLAS_MARKERS, List.copyOf(markers));
-			sendMarkers(player);
+		for (ServerLevel level : List.of(player.level(), player.level().getServer().overworld())) {
+			List<AtlasMarker> markers = new ArrayList<>(level.getAttachedOrCreate(CommonplaceAttachmentTypes.ATLAS_MARKERS));
+			if (markers.removeIf(marker -> marker.id().equals(id) && marker.owner().equals(player.getUUID()))) {
+				level.setAttached(CommonplaceAttachmentTypes.ATLAS_MARKERS, List.copyOf(markers));
+				sendMarkers(player);
+				return;
+			}
 		}
+	}
+
+	private static List<AtlasMarker> ownMarkers(final ServerLevel level, final UUID owner) {
+		return level.getAttachedOrCreate(CommonplaceAttachmentTypes.ATLAS_MARKERS).stream().filter(marker -> marker.owner().equals(owner)).toList();
 	}
 
 	private static void sendMarkers(final ServerPlayer player) {
 		if (ServerPlayNetworking.canSend(player, AtlasMarkersPayload.TYPE)) {
 			UUID owner = player.getUUID();
-			List<AtlasMarker> visible = player.level().getAttachedOrCreate(CommonplaceAttachmentTypes.ATLAS_MARKERS).stream().filter(marker -> marker.owner().equals(owner)).toList();
-			ServerPlayNetworking.send(player, new AtlasMarkersPayload(visible));
+			ServerLevel overworld = player.level().getServer().overworld();
+			ServerPlayNetworking.send(player, new AtlasMarkersPayload(ownMarkers(player.level(), owner), player.level() == overworld ? List.of() : ownMarkers(overworld, owner)));
 		}
 	}
 
