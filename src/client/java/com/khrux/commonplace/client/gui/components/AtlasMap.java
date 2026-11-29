@@ -70,20 +70,24 @@ public class AtlasMap extends AbstractWidget {
 	private static final Identifier PENCIL_LOCATION = Commonplace.id("textures/gui/atlas/colour_pencil.png");
 	private static final Identifier STYLE_INK_LOCATION = Commonplace.id("textures/gui/atlas/style_ink.png");
 	private static final Identifier STYLE_ANTIQUE_ATLAS_LOCATION = Commonplace.id("textures/gui/atlas/style_antique_atlas.png");
-	private static final int PENCIL_WIDTH = 13;
-	private static final int PENCIL_HEIGHT = 15;
-	private static final float PENCIL_TIP_X = 2.5F;
-	private static final float PENCIL_TIP_Y = 13.8F;
+	private static final Identifier SLIDER_LOCATION = Commonplace.id("textures/gui/atlas/colour_slider.png");
+	private static final Identifier STYLE_BUTTON_LOCATION = Commonplace.id("textures/gui/atlas/style_button.png");
+	private static final Identifier STYLE_BUTTON_HOVERED_LOCATION = Commonplace.id("textures/gui/atlas/style_button_hovered.png");
+	private static final int SPRITE_SCALE = 3;
+	private static final int PENCIL_WIDTH = 18;
+	private static final int PENCIL_HEIGHT = 19;
+	private static final float PENCIL_TIP_X = 1.0F;
+	private static final float PENCIL_TIP_Y = 18.5F;
 	private static final int SLIDER_WIDTH = 40;
 	private static final int SLIDER_HEIGHT = 9;
 	private static final int SLIDER_MARGIN = 4;
 	private static final int TRACK_INSET = 5;
-	private static final int STYLE_WIDTH = 13;
+	private static final int STYLE_WIDTH = 11;
 	private static final int STYLE_GAP = 2;
-	private static final int ICON_WIDTH = 9;
-	private static final int ICON_HEIGHT = 7;
-	private static final int TRACK_INK = 0x2A1A10;
-	private static final int TRACK_COLOUR = 0xCC462C;
+	private static final int INK_ICON_WIDTH = 23;
+	private static final int INK_ICON_HEIGHT = 20;
+	private static final int ANTIQUE_ICON_WIDTH = 18;
+	private static final int ANTIQUE_ICON_HEIGHT = 18;
 	private static final int SEA_LEVEL = 63;
 	private static int subtile = 4;
 	private static @Nullable DynamicTexture raster;
@@ -316,25 +320,23 @@ public class AtlasMap extends AbstractWidget {
 	private void extractSlider(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
 		int x = this.getSliderX();
 		int y = this.getSliderY();
-		graphics.fill(x, y, x + SLIDER_WIDTH, y + SLIDER_HEIGHT, CARD_EDGE);
-		graphics.fill(x + 1, y + 1, x + SLIDER_WIDTH - 1, y + SLIDER_HEIGHT - 1, CARD_FILL);
-		int trackY = y + SLIDER_HEIGHT / 2;
-		int trackWidth = SLIDER_WIDTH - TRACK_INSET * 2;
-		for (int i = 0; i <= trackWidth; i++) {
-			int color = ARGB.opaque(ARGB.srgbLerp((float)i / trackWidth, TRACK_INK, TRACK_COLOUR));
-			graphics.fill(x + TRACK_INSET + i, trackY, x + TRACK_INSET + i + 1, trackY + 1, color);
-		}
-
-		graphics.fill(x + TRACK_INSET, trackY - 1, x + TRACK_INSET + 1, trackY + 2, ARGB.opaque(TRACK_INK));
-		graphics.fill(x + TRACK_INSET + trackWidth, trackY - 1, x + TRACK_INSET + trackWidth + 1, trackY + 2, ARGB.opaque(TRACK_COLOUR));
+		graphics.blit(
+			RenderPipelines.GUI_TEXTURED, SLIDER_LOCATION, x, y, 0.0F, 0.0F, SLIDER_WIDTH, SLIDER_HEIGHT, SLIDER_WIDTH * SPRITE_SCALE, SLIDER_HEIGHT * SPRITE_SCALE, SLIDER_WIDTH * SPRITE_SCALE, SLIDER_HEIGHT * SPRITE_SCALE
+		);
 		float position = CommonplaceConfig.get().mapColour / CommonplaceConfig.MAX_MAP_COLOUR;
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x + TRACK_INSET + position * trackWidth + 0.5F - PENCIL_TIP_X, trackY + 0.5F - PENCIL_TIP_Y);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, PENCIL_LOCATION, 0, 0, 0.0F, 0.0F, PENCIL_WIDTH, PENCIL_HEIGHT, PENCIL_WIDTH * 3, PENCIL_HEIGHT * 3, PENCIL_WIDTH * 3, PENCIL_HEIGHT * 3);
-		graphics.pose().popMatrix();
+		float tipX = x + TRACK_INSET + position * (SLIDER_WIDTH - TRACK_INSET * 2);
+		extractSprite(graphics, PENCIL_LOCATION, tipX - PENCIL_TIP_X / SPRITE_SCALE, y + SLIDER_HEIGHT / 2.0F - PENCIL_TIP_Y / SPRITE_SCALE, PENCIL_WIDTH, PENCIL_HEIGHT);
 		if (this.sliding || this.isOverSlider(mouseX, mouseY) && this.label == null && this.removing == null) {
 			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.translatable("commonplace.atlas.colour", Math.round(CommonplaceConfig.get().mapColour * 100.0F)), mouseX, mouseY);
 		}
+	}
+
+	private static void extractSprite(final GuiGraphicsExtractor graphics, final Identifier sprite, final float x, final float y, final int width, final int height) {
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(Math.round(x * SPRITE_SCALE) / (float)SPRITE_SCALE, Math.round(y * SPRITE_SCALE) / (float)SPRITE_SCALE);
+		graphics.pose().scale(1.0F / SPRITE_SCALE);
+		graphics.blit(RenderPipelines.GUI_TEXTURED, sprite, 0, 0, 0.0F, 0.0F, width, height, width, height);
+		graphics.pose().popMatrix();
 	}
 
 	private int getStyleX() {
@@ -353,12 +355,25 @@ public class AtlasMap extends AbstractWidget {
 		int x = this.getStyleX();
 		int y = this.getSliderY();
 		boolean hovered = this.isOverStyleButton(mouseX, mouseY) && this.label == null && this.removing == null;
-		graphics.fill(x, y, x + STYLE_WIDTH, y + SLIDER_HEIGHT, CARD_EDGE);
-		graphics.fill(x + 1, y + 1, x + STYLE_WIDTH - 1, y + SLIDER_HEIGHT - 1, hovered ? 0xFFE6D2A8 : CARD_FILL);
-		Identifier icon = this.ink ? STYLE_ANTIQUE_ATLAS_LOCATION : STYLE_INK_LOCATION;
 		graphics.blit(
-			RenderPipelines.GUI_TEXTURED, icon, x + (STYLE_WIDTH - ICON_WIDTH) / 2, y + 1, 0.0F, 0.0F, ICON_WIDTH, ICON_HEIGHT, ICON_WIDTH * 3, ICON_HEIGHT * 3, ICON_WIDTH * 3, ICON_HEIGHT * 3
+			RenderPipelines.GUI_TEXTURED,
+			hovered ? STYLE_BUTTON_HOVERED_LOCATION : STYLE_BUTTON_LOCATION,
+			x,
+			y,
+			0.0F,
+			0.0F,
+			STYLE_WIDTH,
+			SLIDER_HEIGHT,
+			STYLE_WIDTH * SPRITE_SCALE,
+			SLIDER_HEIGHT * SPRITE_SCALE,
+			STYLE_WIDTH * SPRITE_SCALE,
+			SLIDER_HEIGHT * SPRITE_SCALE
 		);
+		int iconWidth = this.ink ? ANTIQUE_ICON_WIDTH : INK_ICON_WIDTH;
+		int iconHeight = this.ink ? ANTIQUE_ICON_HEIGHT : INK_ICON_HEIGHT;
+		float iconX = x + (STYLE_WIDTH - (float)iconWidth / SPRITE_SCALE) / 2.0F;
+		float iconY = y + (SLIDER_HEIGHT - (float)iconHeight / SPRITE_SCALE) / 2.0F;
+		extractSprite(graphics, this.ink ? STYLE_ANTIQUE_ATLAS_LOCATION : STYLE_INK_LOCATION, iconX, iconY, iconWidth, iconHeight);
 		if (hovered) {
 			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.translatable(this.ink ? "commonplace.atlas.show_antique_atlas" : "commonplace.atlas.show_ink"), mouseX, mouseY);
 		}
