@@ -186,7 +186,7 @@ public class InkMap {
 			}
 		}
 
-		return count > 0 && (north - south) / count >= 1.5;
+		return count > 0 && (north - south) / count >= 2.5;
 	}
 
 	private int shoreDistance(final int x, final int z) {
@@ -492,8 +492,8 @@ public class InkMap {
 				double near = 1.0 - (distance - 1) / (double)SHORE_REACH;
 				double patch = smooth(x * 0.03, y * 0.08, 157);
 				double wy = y + Math.sin(x * 0.45 + smooth(x * 0.05, y * 0.2, 163) * 6.0) * 0.6;
-				double rows = strokes(x, wy, 0.0, 1.9, 7, 0.12 + 0.6 * near + 0.3 * patch);
-				double dark = near > 0.4 ? strokes(x, wy + 0.95, 0.0, 1.9, 19, (near - 0.4) * 2.0 + 0.2 * patch) : 0.0;
+				double rows = strokes(x * 0.45, wy, 0.0, 1.9, 7, 0.08 + 0.55 * near + 0.3 * patch);
+				double dark = near > 0.5 ? strokes(x * 0.45, wy + 0.95, 0.0, 1.9, 19, (near - 0.5) * 2.0 + 0.15 * patch) : 0.0;
 				yield Math.max(rows * 0.9, dark);
 			}
 			case MapColumn.SAND -> dot(x, y, 0.07, 1);
@@ -778,42 +778,48 @@ public class InkMap {
 	}
 
 	private static double tuft(final double x, final double y) {
-		double cellWidth = 8.0;
-		double cellHeight = 6.0;
-		int cx = (int)Math.floor(x / cellWidth);
-		int cy = (int)Math.floor(y / cellHeight);
 		double best = 0.0;
-		for (int dy = -1; dy <= 1; dy++) {
+		int cx = (int)Math.floor(x / 2.5);
+		int cy = (int)Math.floor(y / 3.5);
+		for (int dy = 0; dy <= 2; dy++) {
 			for (int dx = -1; dx <= 1; dx++) {
 				int gx = cx + dx;
 				int gy = cy + dy;
-				double clump = smooth(gx * 0.3, gy * 0.4, 71);
-				if (hash(gx, gy, 73) > 0.03 + 0.5 * clump * clump * clump) {
+				double bx = (gx + hash(gx, gy, 79)) * 2.5;
+				double by = (gy + hash(gx, gy, 83)) * 3.5;
+				double sward = sward(bx, by);
+				if (sward <= 0.0) {
 					continue;
 				}
 
-				double bx = (gx + 0.1 + 0.8 * hash(gx, gy, 79)) * cellWidth;
-				double by = (gy + 0.2 + 0.7 * hash(gx, gy, 83)) * cellHeight;
-				double size = 3.0 + 6.0 * hash(gx, gy, 89) * (0.4 + clump);
-				int blades = 3 + (int)(hash(gx, gy, 97) * 6.0);
-				double lean = (hash(gx, gy, 91) - 0.5) * 0.8;
-				for (int b = 0; b < blades; b++) {
-					double spread = b / (double)(blades - 1) - 0.5;
-					double a = lean + spread * 1.1 + (hash(gx * 5 + b, gy, 101) - 0.5) * 0.5;
-					double baseX = bx + spread * size * 0.5;
-					double tall = size * (0.5 + 0.6 * hash(gx, gy * 3 + b, 103)) * (1.0 - Math.abs(spread) * 0.5);
-					double midX = baseX + Math.sin(a * 0.4) * tall * 0.5;
-					double midY = by - tall * 0.55;
-					double tx = baseX + Math.sin(a) * tall;
-					double ty = by - Math.cos(a) * tall * 0.9;
-					double distance = Math.min(segmentDistance(x, y, baseX, by, midX, midY), segmentDistance(x, y, midX, midY, tx, ty));
-					double taper = 0.6 - 0.3 * Math.min(1.0, Math.max(0.0, (by - y) / tall));
-					best = Math.max(best, Math.min(1.0, (taper - distance) * 2.2) * 0.85);
+				double below = sward(bx, by + 5.0);
+				double chance = below <= 0.0 ? 0.95 : sward * 0.3;
+				if (hash(gx, gy, 73) > chance) {
+					continue;
 				}
+
+				double tall = (below <= 0.0 ? 3.0 : 2.0) + 3.0 * hash(gx, gy, 89) * (0.6 + sward);
+				double lean = (hash(gx, gy, 91) - 0.5) * 2.0;
+				double midX = bx + lean * tall * 0.2;
+				double midY = by - tall * 0.55;
+				double tx = bx + lean * tall * 0.6;
+				double ty = by - tall;
+				double distance = Math.min(segmentDistance(x, y, bx, by, midX, midY), segmentDistance(x, y, midX, midY, tx, ty));
+				double taper = 0.62 - 0.3 * Math.min(1.0, Math.max(0.0, (by - y) / tall));
+				best = Math.max(best, Math.min(1.0, (taper - distance) * 2.5) * (below <= 0.0 ? 0.95 : 0.75));
 			}
 		}
 
 		return Math.max(best, ground(x, y));
+	}
+
+	private static double sward(final double x, final double y) {
+		double angle = -0.35 + (smooth(x * 0.004, y * 0.004, 167) - 0.5) * 0.8;
+		double u = x * Math.cos(angle) + y * Math.sin(angle);
+		double v = -x * Math.sin(angle) + y * Math.cos(angle);
+		double n = smooth(u * 0.018, v * 0.1, 171) * 0.75 + smooth(u * 0.07, v * 0.25, 173) * 0.25;
+		double clump = smooth(x * 0.025, y * 0.035, 179);
+		return Math.min(1.0, Math.min((n - 0.6) * 5.0, (clump - 0.42) * 4.0));
 	}
 
 	private static double ground(final double x, final double y) {
