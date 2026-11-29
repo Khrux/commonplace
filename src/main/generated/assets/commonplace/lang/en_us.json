@@ -2,6 +2,8 @@
   "commonplace.atlas.colour": "Colour: %s%%",
   "commonplace.atlas.label": "Label...",
   "commonplace.atlas.remove_marker": "Remove",
+  "commonplace.atlas.show_antique_atlas": "Antique Atlas map",
+  "commonplace.atlas.show_ink": "Ink map",
   "commonplace.compass.coordinates": "X %s  Y %s  Z %s",
   "commonplace.ender.color": "Colour",
   "commonplace.ender.empty_slot": "Empty slot",

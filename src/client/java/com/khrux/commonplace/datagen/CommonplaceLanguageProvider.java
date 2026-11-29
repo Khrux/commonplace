@@ -52,6 +52,8 @@ public class CommonplaceLanguageProvider extends FabricLanguageProvider {
 		translationBuilder.add("options.commonplace.map_style.ink", "Ink");
 		translationBuilder.add("options.commonplace.map_style.antique_atlas", "Antique Atlas");
 		translationBuilder.add("commonplace.atlas.colour", "Colour: %s%%");
+		translationBuilder.add("commonplace.atlas.show_ink", "Ink map");
+		translationBuilder.add("commonplace.atlas.show_antique_atlas", "Antique Atlas map");
 		translationBuilder.add(CommonplaceItems.ENDER_QUILL, "Ender Quill");
 		translationBuilder.add("commonplace.tab.ender", "Ender");
 		translationBuilder.add("commonplace.ender.slot", "Passphrase %s");

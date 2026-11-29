@@ -68,12 +68,20 @@ public class AtlasMap extends AbstractWidget {
 	private static final int HIGHLIGHT = 0x303F2A1C;
 	private static final int HINT_COLOR = 0x903F2A1C;
 	private static final Identifier PENCIL_LOCATION = Commonplace.id("textures/gui/atlas/colour_pencil.png");
-	private static final int PENCIL_WIDTH = 7;
-	private static final int PENCIL_HEIGHT = 20;
-	private static final int SLIDER_WIDTH = 44;
-	private static final int SLIDER_HEIGHT = 26;
+	private static final Identifier STYLE_INK_LOCATION = Commonplace.id("textures/gui/atlas/style_ink.png");
+	private static final Identifier STYLE_ANTIQUE_ATLAS_LOCATION = Commonplace.id("textures/gui/atlas/style_antique_atlas.png");
+	private static final int PENCIL_WIDTH = 13;
+	private static final int PENCIL_HEIGHT = 15;
+	private static final float PENCIL_TIP_X = 2.5F;
+	private static final float PENCIL_TIP_Y = 13.8F;
+	private static final int SLIDER_WIDTH = 40;
+	private static final int SLIDER_HEIGHT = 9;
 	private static final int SLIDER_MARGIN = 4;
-	private static final int TRACK_INSET = 6;
+	private static final int TRACK_INSET = 5;
+	private static final int STYLE_WIDTH = 13;
+	private static final int STYLE_GAP = 2;
+	private static final int ICON_WIDTH = 9;
+	private static final int ICON_HEIGHT = 7;
 	private static final int TRACK_INK = 0x2A1A10;
 	private static final int TRACK_COLOUR = 0xCC462C;
 	private static final int SEA_LEVEL = 63;
@@ -88,7 +96,7 @@ public class AtlasMap extends AbstractWidget {
 	private int cardY;
 	private int markerX;
 	private int markerZ;
-	private final boolean ink;
+	private boolean ink;
 	private boolean sliding;
 
 	public AtlasMap(final int x, final int y, final int width, final int height) {
@@ -147,6 +155,10 @@ public class AtlasMap extends AbstractWidget {
 		this.extractPlayer(graphics, leftBlock, topBlock, scale);
 		if (this.ink) {
 			this.extractSlider(graphics, mouseX, mouseY);
+		}
+
+		if (Minecraft.getInstance().level.dimension() == Level.OVERWORLD) {
+			this.extractStyleButton(graphics, mouseX, mouseY);
 		}
 
 		graphics.disableScissor();
@@ -304,24 +316,62 @@ public class AtlasMap extends AbstractWidget {
 	private void extractSlider(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
 		int x = this.getSliderX();
 		int y = this.getSliderY();
-		graphics.fill(x, y + 8, x + SLIDER_WIDTH, y + SLIDER_HEIGHT, CARD_EDGE);
-		graphics.fill(x + 1, y + 9, x + SLIDER_WIDTH - 1, y + SLIDER_HEIGHT - 1, CARD_FILL);
-		int trackY = y + SLIDER_HEIGHT - 8;
+		graphics.fill(x, y, x + SLIDER_WIDTH, y + SLIDER_HEIGHT, CARD_EDGE);
+		graphics.fill(x + 1, y + 1, x + SLIDER_WIDTH - 1, y + SLIDER_HEIGHT - 1, CARD_FILL);
+		int trackY = y + SLIDER_HEIGHT / 2;
 		int trackWidth = SLIDER_WIDTH - TRACK_INSET * 2;
 		for (int i = 0; i <= trackWidth; i++) {
 			int color = ARGB.opaque(ARGB.srgbLerp((float)i / trackWidth, TRACK_INK, TRACK_COLOUR));
-			int wobble = (i * 7 + 3) % 11 == 0 ? 1 : 0;
-			graphics.fill(x + TRACK_INSET + i, trackY + wobble, x + TRACK_INSET + i + 1, trackY + 1 + wobble, color);
+			graphics.fill(x + TRACK_INSET + i, trackY, x + TRACK_INSET + i + 1, trackY + 1, color);
 		}
 
-		graphics.fill(x + TRACK_INSET, trackY - 2, x + TRACK_INSET + 1, trackY + 3, ARGB.opaque(TRACK_INK));
-		graphics.fill(x + TRACK_INSET + trackWidth, trackY - 2, x + TRACK_INSET + trackWidth + 1, trackY + 3, ARGB.opaque(TRACK_COLOUR));
+		graphics.fill(x + TRACK_INSET, trackY - 1, x + TRACK_INSET + 1, trackY + 2, ARGB.opaque(TRACK_INK));
+		graphics.fill(x + TRACK_INSET + trackWidth, trackY - 1, x + TRACK_INSET + trackWidth + 1, trackY + 2, ARGB.opaque(TRACK_COLOUR));
 		float position = CommonplaceConfig.get().mapColour / CommonplaceConfig.MAX_MAP_COLOUR;
-		int tipX = x + TRACK_INSET + Math.round(position * trackWidth);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, PENCIL_LOCATION, tipX - PENCIL_WIDTH / 2, trackY - PENCIL_HEIGHT + 1, 0.0F, 0.0F, PENCIL_WIDTH, PENCIL_HEIGHT, PENCIL_WIDTH, PENCIL_HEIGHT);
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(x + TRACK_INSET + position * trackWidth + 0.5F - PENCIL_TIP_X, trackY + 0.5F - PENCIL_TIP_Y);
+		graphics.blit(RenderPipelines.GUI_TEXTURED, PENCIL_LOCATION, 0, 0, 0.0F, 0.0F, PENCIL_WIDTH, PENCIL_HEIGHT, PENCIL_WIDTH * 3, PENCIL_HEIGHT * 3, PENCIL_WIDTH * 3, PENCIL_HEIGHT * 3);
+		graphics.pose().popMatrix();
 		if (this.sliding || this.isOverSlider(mouseX, mouseY) && this.label == null && this.removing == null) {
 			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.translatable("commonplace.atlas.colour", Math.round(CommonplaceConfig.get().mapColour * 100.0F)), mouseX, mouseY);
 		}
+	}
+
+	private int getStyleX() {
+		return this.getSliderX() - STYLE_GAP - STYLE_WIDTH;
+	}
+
+	private boolean isOverStyleButton(final double mouseX, final double mouseY) {
+		return Minecraft.getInstance().level.dimension() == Level.OVERWORLD
+			&& mouseX >= this.getStyleX()
+			&& mouseY >= this.getSliderY()
+			&& mouseX < this.getStyleX() + STYLE_WIDTH
+			&& mouseY < this.getSliderY() + SLIDER_HEIGHT;
+	}
+
+	private void extractStyleButton(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+		int x = this.getStyleX();
+		int y = this.getSliderY();
+		boolean hovered = this.isOverStyleButton(mouseX, mouseY) && this.label == null && this.removing == null;
+		graphics.fill(x, y, x + STYLE_WIDTH, y + SLIDER_HEIGHT, CARD_EDGE);
+		graphics.fill(x + 1, y + 1, x + STYLE_WIDTH - 1, y + SLIDER_HEIGHT - 1, hovered ? 0xFFE6D2A8 : CARD_FILL);
+		Identifier icon = this.ink ? STYLE_ANTIQUE_ATLAS_LOCATION : STYLE_INK_LOCATION;
+		graphics.blit(
+			RenderPipelines.GUI_TEXTURED, icon, x + (STYLE_WIDTH - ICON_WIDTH) / 2, y + 1, 0.0F, 0.0F, ICON_WIDTH, ICON_HEIGHT, ICON_WIDTH * 3, ICON_HEIGHT * 3, ICON_WIDTH * 3, ICON_HEIGHT * 3
+		);
+		if (hovered) {
+			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.translatable(this.ink ? "commonplace.atlas.show_antique_atlas" : "commonplace.atlas.show_ink"), mouseX, mouseY);
+		}
+	}
+
+	private void switchStyle() {
+		double z = this.getBlockZ(this.centerX, this.centerRow);
+		CommonplaceConfig config = CommonplaceConfig.get();
+		config.mapStyle = this.ink ? CommonplaceConfig.MapStyle.ANTIQUE_ATLAS : CommonplaceConfig.MapStyle.INK;
+		config.save();
+		this.ink = !this.ink;
+		this.centerRow = this.getRow(this.centerX, z);
+		rasterKey = null;
 	}
 
 	private double getGroundY(final double x, final double z) {
@@ -606,6 +656,11 @@ public class AtlasMap extends AbstractWidget {
 		}
 
 		if (this.label != null && this.clickPlaceCard(event)) {
+			return true;
+		}
+
+		if (this.label == null && this.removing == null && event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.isOverStyleButton(event.x(), event.y())) {
+			this.switchStyle();
 			return true;
 		}
 
