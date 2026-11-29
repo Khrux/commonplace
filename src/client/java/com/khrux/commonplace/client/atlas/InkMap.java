@@ -446,10 +446,6 @@ public class InkMap {
 			return 0.85F;
 		}
 
-		if (ma != mb && (ma == MapColumn.PATH || mb == MapColumn.PATH)) {
-			return hash(this.cell[a], 0, 5) < 0.55F ? 0.45F : 0.0F;
-		}
-
 		if (ma == MapColumn.WATER && mb == MapColumn.WATER) {
 			int sa = this.shore[this.cell[a]];
 			int sb = this.shore[this.cell[b]];
@@ -472,7 +468,7 @@ public class InkMap {
 		}
 
 		if (this.face[i] == SIDE) {
-			if (this.sideHeight[i] < 2.0F && !this.slope[this.cell[i]] && this.material[i] != MapColumn.BUILT) {
+			if (this.sideHeight[i] < 2.0F && this.material[i] != MapColumn.BUILT) {
 				return hatch;
 			}
 
@@ -501,9 +497,9 @@ public class InkMap {
 				yield Math.max(rows * 0.9, dark);
 			}
 			case MapColumn.SAND -> dot(x, y, 0.07, 1);
-			case MapColumn.GRAVEL -> dot(x, y, 0.16, 2);
+			case MapColumn.GRAVEL -> Math.max(stipple(x, y, 0.2, 2), pebble(x, y, 0.25));
 			case MapColumn.DIRT -> Math.max(dot(x, y, 0.05, 3), strokes(x, y, 0.3, 3.0, 13, 0.08) * 0.4);
-			case MapColumn.PATH -> dot(x, y, 0.13, 4);
+			case MapColumn.PATH -> Math.max(stipple(x, y, 0.3, 4), pebble(x, y, 0.12));
 			case MapColumn.GRASS -> tuft(x, y);
 			case MapColumn.STONE -> Math.max(Math.abs(smooth(wx * 0.9, wz * 0.9, 5) - 0.5) < 0.3 / this.outScale ? 0.6 : 0.0, dot(x, y, 0.03, 8));
 			case MapColumn.LEAVES -> this.curl(wx, wz) ? 0.8 : 0.0;
@@ -719,6 +715,34 @@ public class InkMap {
 		return coverage * taper * (0.8 + 0.2 * hash(k * 31 + segment, 4, seed));
 	}
 
+	private static double stipple(final double x, final double y, final double chance, final int seed) {
+		int cx = (int)Math.floor(x / 1.6);
+		int cy = (int)Math.floor(y / 1.6);
+		if (hash(cx, cy, seed + 200) > chance * (0.6 + 0.8 * smooth(x * 0.1, y * 0.1, seed + 210))) {
+			return 0.0;
+		}
+
+		double mx = (cx + 0.25 + 0.5 * hash(cx, cy, seed + 220)) * 1.6;
+		double my = (cy + 0.25 + 0.5 * hash(cx, cy, seed + 230)) * 1.6;
+		return Math.min(1.0, (0.55 - Math.hypot(x - mx, y - my)) * 3.0) * 0.85;
+	}
+
+	private static double pebble(final double x, final double y, final double chance) {
+		int cx = (int)Math.floor(x / 5.0);
+		int cy = (int)Math.floor(y / 4.0);
+		if (hash(cx, cy, 241) > chance) {
+			return 0.0;
+		}
+
+		double mx = (cx + 0.3 + 0.4 * hash(cx, cy, 251)) * 5.0;
+		double my = (cy + 0.3 + 0.4 * hash(cx, cy, 257)) * 4.0;
+		double size = 0.8 + 0.7 * hash(cx, cy, 263);
+		double distance = Math.hypot((x - mx) / 1.3, y - my);
+		double ring = Math.min(1.0, (0.4 - Math.abs(distance - size)) * 3.0);
+		double underside = distance < size && y > my + size * 0.2 ? 0.6 : 0.0;
+		return Math.max(ring, underside);
+	}
+
 	private static double dot(final double x, final double y, final double chance, final int seed) {
 		return hash((int)Math.floor(x), (int)Math.floor(y), seed + 100) < chance ? 0.7 : 0.0;
 	}
@@ -790,7 +814,7 @@ public class InkMap {
 		}
 
 		double patch = smooth(x * 0.012, y * 0.02, 151);
-		double scribble = patch > 0.62 ? strokes(x, y, HATCH, 2.6, 17, Math.min(1.0, (patch - 0.62) * 3.0)) * 0.45 : 0.0;
+		double scribble = patch > 0.66 ? strokes(x * 1.6, y * 1.6, HATCH, 2.6, 17, Math.min(1.0, (patch - 0.66) * 3.0)) * 0.35 : 0.0;
 		return Math.max(best, Math.max(scribble, ground(x, y)));
 	}
 
