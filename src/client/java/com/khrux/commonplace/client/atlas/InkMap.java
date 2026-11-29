@@ -426,7 +426,8 @@ public class InkMap {
 		if (this.face[a] != this.face[b] && !sameColumn) {
 			int c = this.face[a] == SIDE ? this.cell[a] : this.cell[b];
 			float side = Math.max(this.sideHeight[a], this.sideHeight[b]);
-			if (side >= 2.0F || side >= 1.0F && this.slope[c]) {
+			boolean end = this.cell[a] % this.gridWidth != this.cell[b] % this.gridWidth;
+			if (side >= 2.0F || side >= 1.0F && end && this.slope[c]) {
 				return 0.8F;
 			}
 		}
@@ -745,8 +746,8 @@ public class InkMap {
 	}
 
 	private static double tuft(final double x, final double y) {
-		double cellWidth = 11.0;
-		double cellHeight = 8.0;
+		double cellWidth = 8.0;
+		double cellHeight = 6.0;
 		int cx = (int)Math.floor(x / cellWidth);
 		int cy = (int)Math.floor(y / cellHeight);
 		double best = 0.0;
@@ -754,29 +755,50 @@ public class InkMap {
 			for (int dx = -1; dx <= 1; dx++) {
 				int gx = cx + dx;
 				int gy = cy + dy;
-				double clump = smooth(gx * 0.35, gy * 0.35, 71);
-				if (hash(gx, gy, 73) > 0.06 + 0.6 * clump * clump) {
+				double clump = smooth(gx * 0.3, gy * 0.4, 71);
+				if (hash(gx, gy, 73) > 0.04 + 0.7 * clump * clump * clump) {
 					continue;
 				}
 
-				double bx = (gx + 0.15 + 0.7 * hash(gx, gy, 79)) * cellWidth;
+				double bx = (gx + 0.1 + 0.8 * hash(gx, gy, 79)) * cellWidth;
 				double by = (gy + 0.2 + 0.7 * hash(gx, gy, 83)) * cellHeight;
-				double size = 3.2 + 2.6 * hash(gx, gy, 89);
-				int blades = 3 + (int)(hash(gx, gy, 97) * 3.0);
+				double size = 3.0 + 6.0 * hash(gx, gy, 89) * (0.4 + clump);
+				int blades = 3 + (int)(hash(gx, gy, 97) * 6.0);
+				double lean = (hash(gx, gy, 91) - 0.5) * 0.8;
 				for (int b = 0; b < blades; b++) {
 					double spread = b / (double)(blades - 1) - 0.5;
-					double a = spread * 0.5 + (hash(gx * 5 + b, gy, 101) - 0.5) * 0.25;
-					double baseX = bx + spread * size * 0.6;
-					double tall = size * (0.6 + 0.5 * hash(gx, gy * 3 + b, 103)) * (1.0 - Math.abs(spread) * 0.6);
+					double a = lean + spread * 1.1 + (hash(gx * 5 + b, gy, 101) - 0.5) * 0.5;
+					double baseX = bx + spread * size * 0.5;
+					double tall = size * (0.5 + 0.6 * hash(gx, gy * 3 + b, 103)) * (1.0 - Math.abs(spread) * 0.5);
+					double midX = baseX + Math.sin(a * 0.4) * tall * 0.5;
+					double midY = by - tall * 0.55;
 					double tx = baseX + Math.sin(a) * tall;
-					double ty = by - Math.cos(a) * tall;
-					double distance = segmentDistance(x, y, baseX, by, tx, ty);
-					best = Math.max(best, Math.min(1.0, 0.95 - distance) * 0.85);
+					double ty = by - Math.cos(a) * tall * 0.9;
+					double distance = Math.min(segmentDistance(x, y, baseX, by, midX, midY), segmentDistance(x, y, midX, midY, tx, ty));
+					double taper = 0.6 - 0.3 * Math.min(1.0, Math.max(0.0, (by - y) / tall));
+					best = Math.max(best, Math.min(1.0, (taper - distance) * 3.0));
 				}
 			}
 		}
 
-		return best;
+		double patch = smooth(x * 0.012, y * 0.02, 151);
+		double scribble = patch > 0.62 ? strokes(x, y, HATCH, 2.6, 17, Math.min(1.0, (patch - 0.62) * 3.0)) * 0.45 : 0.0;
+		return Math.max(best, Math.max(scribble, ground(x, y)));
+	}
+
+	private static double ground(final double x, final double y) {
+		int cx = (int)Math.floor(x / 3.0);
+		int cy = (int)Math.floor(y / 3.0);
+		if (hash(cx, cy, 131) > 0.05 + 0.08 * smooth(x * 0.05, y * 0.05, 137)) {
+			return 0.0;
+		}
+
+		double mx = (cx + 0.5) * 3.0;
+		double my = (cy + 0.5) * 3.0;
+		double a = hash(cx, cy, 139) * Math.PI;
+		double length = 0.6 + hash(cx, cy, 149) * 1.2;
+		double distance = segmentDistance(x, y, mx - Math.cos(a) * length, my - Math.sin(a) * length, mx + Math.cos(a) * length, my + Math.sin(a) * length);
+		return Math.min(1.0, (0.55 - distance) * 2.0) * 0.6;
 	}
 
 	private static double segmentDistance(final double x, final double y, final double ax, final double ay, final double bx, final double by) {
