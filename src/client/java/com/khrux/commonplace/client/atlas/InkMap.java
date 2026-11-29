@@ -32,6 +32,7 @@ public class InkMap {
 	private static final byte SIDE = 2;
 	private final InkMap.Survey survey;
 	private final float saturation;
+	private float crownDepth;
 	private final int[] palette;
 	private final double left;
 	private final double top;
@@ -831,6 +832,7 @@ public class InkMap {
 						}
 					}
 
+					this.crownDepth = (float)(-(ground + Math.max(1.0, best - 1.5)) * SIN - (this.minZ + bestZ + 0.5) * COS);
 					if (conifer) {
 						double apex = this.row(this.minZ + bestZ + 0.5, ground + best + 0.5);
 						double base = this.row(this.minZ + bestZ + 0.5, ground + Math.min(3.0, best * 0.25));
@@ -841,14 +843,21 @@ public class InkMap {
 					double crown = radius * (0.85 + 0.3 * hash(bestX, bestZ, 43)) * (jungle ? 1.3 : 1.0);
 					this.drawCrown(canvas, color, tint, sx, sy, trunk, crown, this.minX + bestX, bestZ);
 					if (jungle) {
-						vines.add(new double[]{sx, sy, crown, trunk, this.minX + bestX, bestZ, color, tint});
+						vines.add(new double[]{sx, sy, crown, trunk, this.minX + bestX, bestZ, color, tint, this.crownDepth});
 					}
 				}
 			}
 		}
 
 		for (double[] vine : vines) {
+			this.crownDepth = (float)vine[8];
 			this.drawVines(canvas, (int)vine[6], (int)vine[7], vine[0], vine[1], vine[2], vine[3], (int)vine[4], (int)vine[5]);
+		}
+	}
+
+	private void paint(final int[] canvas, final int i, final int color) {
+		if (this.face[i] == 0 || this.depth[i] > this.crownDepth - 1.5F) {
+			canvas[i] = color;
 		}
 	}
 
@@ -869,7 +878,7 @@ public class InkMap {
 				int i = sx + sy * this.width;
 				if (py > base) {
 					if (this.outScale >= 3.0 && py < trunk && Math.abs(dx) < 0.9 * SAMPLES) {
-						canvas[i] = compose(color, tint, (float)(0.95 * grain(x, y)), WASH + 0.05F);
+						this.paint(canvas, i, compose(color, tint, (float)(0.95 * grain(x, y)), WASH + 0.05F));
 					}
 
 					continue;
@@ -901,7 +910,7 @@ public class InkMap {
 					amount = Math.max(shading, needle);
 				}
 
-				canvas[i] = compose(color, tint, (float)Math.min(1.0, amount * grain(x, y)), WASH + 0.05F);
+				this.paint(canvas, i, compose(color, tint, (float)Math.min(1.0, amount * grain(x, y)), WASH + 0.05F));
 			}
 		}
 	}
@@ -920,7 +929,7 @@ public class InkMap {
 					double d = Math.abs(sx + 0.5 - vx) / SAMPLES;
 					double amount = Math.min(1.0, (0.45 * (1.0 - t * 0.6) - d) * 3.0);
 					if (amount > 0.0) {
-						canvas[sx + sy * this.width] = this.compose(color, tint, (float)(amount * 0.9), WASH);
+						this.paint(canvas, sx + sy * this.width, this.compose(color, tint, (float)(amount * 0.9), WASH));
 					}
 				}
 			}
@@ -992,10 +1001,10 @@ public class InkMap {
 						amount = Math.max(shading, this.crownCurl((px - cx) / radius, (py - cy) / radius, seedX, seedZ) ? 0.8 : 0.0);
 					}
 
-					canvas[i] = compose(color, tint, (float)Math.min(1.0, amount * grain(x, y)), WASH + 0.05F);
+					this.paint(canvas, i, compose(color, tint, (float)Math.min(1.0, amount * grain(x, y)), WASH + 0.05F));
 				} else if (this.outScale >= 3.0 && py > cy && py < trunk && Math.abs(px - trunkX) < 0.9 * SAMPLES) {
 					double edge = Math.abs(px - trunkX) > 0.45 * SAMPLES || px > trunkX ? 0.95 : 0.4;
-					canvas[i] = compose(color, tint, (float)(edge * grain(x, y)), WASH + 0.05F);
+					this.paint(canvas, i, compose(color, tint, (float)(edge * grain(x, y)), WASH + 0.05F));
 				}
 			}
 		}
