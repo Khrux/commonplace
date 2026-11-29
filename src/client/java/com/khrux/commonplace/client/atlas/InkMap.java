@@ -16,7 +16,7 @@ public class InkMap {
 	private static final double EDGE_DEPTH = 2.5;
 	private static final double THICK_DEPTH = 4.0;
 	private static final double JITTER = 1.1;
-	private static final int SHORE_REACH = 4;
+	private static final int SHORE_REACH = 12;
 	private static final float SATURATION = 0.1F;
 	private static final float WASH = 0.12F;
 	private static final int SEPIA_DARK = 0x2A1A10;
@@ -348,8 +348,12 @@ public class InkMap {
 				float amount = (float)Math.min(1.0, Math.max(this.outline(sx, sy), this.texture(x, y, i)) * grain(x, y));
 				int c = this.cell[i];
 				int column = this.columns[c];
-				float wash = this.material[i] == MapColumn.WATER ? WASH + 0.18F : WASH;
-				canvas[i] = compose(ink.getColor(this.minX + c % this.gridWidth, this.minZ + c / this.gridWidth), this.palette[MapColumn.getGroundColor(column)], amount, wash);
+				int tint = this.palette[MapColumn.getGroundColor(column)];
+				if (this.material[i] == MapColumn.WATER) {
+					tint = lerp(tint, SEPIA_LIGHT, 0.6F);
+				}
+
+				canvas[i] = compose(ink.getColor(this.minX + c % this.gridWidth, this.minZ + c / this.gridWidth), tint, amount, WASH);
 			}
 		}
 	}
@@ -458,7 +462,7 @@ public class InkMap {
 	}
 
 	private double texture(final double x, final double y, final int i) {
-		float shadow = this.shade[this.cell[i]];
+		float shadow = this.material[i] == MapColumn.WATER ? 0.0F : this.shade[this.cell[i]];
 		double hatch = 0.0;
 		if (shadow > 0.1F) {
 			hatch = strokes(x, y, HATCH, 1.5, 1, Math.min(1.0, shadow * 1.4));
@@ -489,8 +493,12 @@ public class InkMap {
 		return switch (this.material[i]) {
 			case MapColumn.WATER -> {
 				int distance = this.shore[this.cell[i]];
-				double near = distance <= 1 ? 1.0 : distance == 2 ? 0.6 : distance == 3 ? 0.3 : 0.0;
-				yield strokes(x, y + Math.sin(x * 0.35 + y * 0.2) * 0.7, 0.0, 2.1, 7, 0.8 + 0.2 * near) * 0.8;
+				double near = 1.0 - (distance - 1) / (double)SHORE_REACH;
+				double patch = smooth(x * 0.03, y * 0.08, 157);
+				double wy = y + Math.sin(x * 0.45 + smooth(x * 0.05, y * 0.2, 163) * 6.0) * 0.6;
+				double rows = strokes(x, wy, 0.0, 1.9, 7, 0.12 + 0.6 * near + 0.3 * patch);
+				double dark = near > 0.4 ? strokes(x, wy + 0.95, 0.0, 1.9, 19, (near - 0.4) * 2.0 + 0.2 * patch) : 0.0;
+				yield Math.max(rows * 0.9, dark);
 			}
 			case MapColumn.SAND -> dot(x, y, 0.07, 1);
 			case MapColumn.GRAVEL -> dot(x, y, 0.16, 2);
