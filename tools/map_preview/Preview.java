@@ -11,7 +11,7 @@ import javax.imageio.ImageIO;
 
 public class Preview {
 	private static final int PAPER = 0xF1E2BE;
-	private static final int INK = 0x3F2A1C;
+	private static final int INK = 0x2A1A10;
 
 	private static int paper(final int x, final int y, final int width, final int height) {
 		double mottle = noise(x / 90.0, y / 90.0, 1) * 0.6 + noise(x / 25.0, y / 25.0, 2) * 0.3 + noise(x / 4.0, y / 4.0, 3) * 0.1;

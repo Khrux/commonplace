@@ -12,14 +12,14 @@ public class InkMap {
 	private static final int SHADOW_REACH = 24;
 	private static final double SUN_SOUTH = 0.3;
 	private static final double SUN_RISE = 0.5;
-	private static final int SAMPLES = 2;
+	private static final int SAMPLES = 3;
 	private static final double EDGE_DEPTH = 2.5;
 	private static final double THICK_DEPTH = 4.0;
 	private static final double JITTER = 1.1;
 	private static final int SHORE_REACH = 4;
 	private static final float SATURATION = 0.1F;
 	private static final float WASH = 0.12F;
-	private static final int SEPIA_DARK = 0x3F2A1C;
+	private static final int SEPIA_DARK = 0x2A1A10;
 	private static final int SEPIA_LIGHT = 0xF1E2BE;
 	private static final double HATCH = Math.toRadians(-55.0);
 	private static final double CROSS_HATCH = Math.toRadians(-15.0);
@@ -41,6 +41,7 @@ public class InkMap {
 	private final byte[] shadows;
 	private final float[] shade;
 	private final byte[] shore;
+	private final boolean[] slope;
 	private final int[] roofs;
 	private final byte[] face;
 	private final byte[] material;
@@ -67,6 +68,7 @@ public class InkMap {
 		this.shadows = new byte[this.columns.length];
 		this.shade = new float[this.columns.length];
 		this.shore = new byte[this.columns.length];
+		this.slope = new boolean[this.columns.length];
 		this.roofs = new int[this.columns.length * 4];
 		int pixels = this.width * this.height;
 		this.face = new byte[pixels];
@@ -111,6 +113,7 @@ public class InkMap {
 		for (int z = 0; z < this.gridDepth; z++) {
 			for (int x = 0; x < this.gridWidth; x++) {
 				this.shade[x + z * this.gridWidth] = this.softShadow(x, z);
+				this.slope[x + z * this.gridWidth] = this.isSlope(x, z);
 			}
 		}
 
@@ -163,6 +166,27 @@ public class InkMap {
 		}
 
 		return weight == 0.0F ? 0.0F : total / weight;
+	}
+
+	private boolean isSlope(final int x, final int z) {
+		double north = 0.0;
+		double south = 0.0;
+		int count = 0;
+		for (int dz = 1; dz <= 3; dz++) {
+			for (int dx = -2; dx <= 2; dx++) {
+				int n = this.column(x + dx, z - dz + 1);
+				int s = this.column(x + dx, z + dz);
+				if (n == MapColumn.UNKNOWN || s == MapColumn.UNKNOWN) {
+					continue;
+				}
+
+				north += MapColumn.getTopY(n);
+				south += MapColumn.getTopY(s);
+				count++;
+			}
+		}
+
+		return count > 0 && (north - south) / count >= 1.5;
 	}
 
 	private int shoreDistance(final int x, final int z) {
@@ -331,11 +355,11 @@ public class InkMap {
 	}
 
 	private static double grain(final double x, final double y) {
-		return 0.84 + 0.1 * smooth(x * 0.8, y * 0.8, 61) + 0.06 * hash((int)Math.floor(x * 2.0), (int)Math.floor(y * 2.0), 67);
+		return 0.9 + 0.06 * smooth(x * 0.8, y * 0.8, 61) + 0.04 * hash((int)Math.floor(x * 2.0), (int)Math.floor(y * 2.0), 67);
 	}
 
 	private static int compose(final int ink, final int tint, final float amount, final float washAmount) {
-		int line = lerp(ink, tint, SATURATION);
+		int line = lerp(ink, tint, SATURATION * 0.5F);
 		float luminance = ((tint >> 16 & 255) * 0.299F + (tint >> 8 & 255) * 0.587F + (tint & 255) * 0.114F) / 255.0F;
 		int wash = lerp(lerp(SEPIA_DARK, SEPIA_LIGHT, 0.35F + 0.65F * luminance), tint, SATURATION);
 		float alpha = amount + washAmount * (1.0F - amount);
@@ -396,10 +420,15 @@ public class InkMap {
 		boolean sameColumn = this.cell[a] == this.cell[b];
 		if (this.face[a] != this.face[b] && sameColumn) {
 			float side = Math.max(this.sideHeight[a], this.sideHeight[b]);
-			if (side >= 2.0F) {
-				return 0.9F;
-			}
+			return side >= 2.0F ? 0.95F : this.slope[this.cell[a]] ? 0.8F : 0.0F;
+		}
 
+		if (this.face[a] != this.face[b] && !sameColumn) {
+			int c = this.face[a] == SIDE ? this.cell[a] : this.cell[b];
+			float side = Math.max(this.sideHeight[a], this.sideHeight[b]);
+			if (side >= 2.0F || side >= 1.0F && this.slope[c]) {
+				return 0.8F;
+			}
 		}
 
 		int ma = this.material[a];
@@ -431,14 +460,14 @@ public class InkMap {
 		float shadow = this.shade[this.cell[i]];
 		double hatch = 0.0;
 		if (shadow > 0.1F) {
-			hatch = strokes(x, y, HATCH, 1.9, 1, Math.min(1.0, shadow * 1.4)) * 0.85;
+			hatch = strokes(x, y, HATCH, 1.5, 1, Math.min(1.0, shadow * 1.4));
 			if (shadow > 0.5F) {
-				hatch = Math.max(hatch, strokes(x, y, CROSS_HATCH, 2.4, 2, (shadow - 0.5) * 2.0) * 0.65);
+				hatch = Math.max(hatch, strokes(x, y, CROSS_HATCH, 2.2, 2, (shadow - 0.5) * 2.0) * 0.8);
 			}
 		}
 
 		if (this.face[i] == SIDE) {
-			if (this.sideHeight[i] < 2.0F && this.material[i] != MapColumn.BUILT) {
+			if (this.sideHeight[i] < 2.0F && !this.slope[this.cell[i]] && this.material[i] != MapColumn.BUILT) {
 				return hatch;
 			}
 
@@ -628,12 +657,12 @@ public class InkMap {
 		int k = (int)Math.floor(v / spacing);
 		double offset = (hash(k, 0, seed) - 0.5) * spacing * 0.35;
 		double distance = Math.abs(v - (k + 0.5) * spacing - offset);
-		double coverage = Math.min(1.0, 1.05 - distance);
+		double coverage = Math.min(1.0, 1.6 - distance * 2.0);
 		if (coverage <= 0.0) {
 			return 0.0;
 		}
 
-		double length = spacing * 5.0 + hash(k, 1, seed) * spacing * 4.0;
+		double length = spacing * 8.0 + hash(k, 1, seed) * spacing * 8.0;
 		double t = (u + hash(k, 2, seed) * length) / length;
 		int segment = (int)Math.floor(t);
 		t -= segment;
@@ -642,7 +671,7 @@ public class InkMap {
 		}
 
 		double taper = Math.min(1.0, Math.min(t / 0.2, (0.88 - t) / 0.2));
-		return coverage * taper * (0.65 + 0.35 * hash(k * 31 + segment, 4, seed));
+		return coverage * taper * (0.8 + 0.2 * hash(k * 31 + segment, 4, seed));
 	}
 
 	private static double dot(final double x, final double y, final double chance, final int seed) {
