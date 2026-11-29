@@ -17,7 +17,8 @@ public class InkMap {
 	private static final double THICK_DEPTH = 4.0;
 	private static final double JITTER = 1.1;
 	private static final int SHORE_REACH = 12;
-	private static final float SATURATION = 0.1F;
+	public static final float NO_COLOUR = 0.0F;
+	public static final float COLOUR = 0.3F;
 	private static final float WASH = 0.12F;
 	private static final int SEPIA_DARK = 0x2A1A10;
 	private static final int SEPIA_LIGHT = 0xF1E2BE;
@@ -29,6 +30,7 @@ public class InkMap {
 	private static final byte TOP = 1;
 	private static final byte SIDE = 2;
 	private final InkMap.Survey survey;
+	private final float saturation;
 	private final int[] palette;
 	private final double left;
 	private final double top;
@@ -58,8 +60,9 @@ public class InkMap {
 	private final float[] hitY;
 	private final int[] cell;
 
-	private InkMap(final InkMap.Survey survey, final int[] palette, final double left, final double top, final double outScale, final int outWidth, final int outHeight) {
+	private InkMap(final InkMap.Survey survey, final float saturation, final int[] palette, final double left, final double top, final double outScale, final int outWidth, final int outHeight) {
 		this.survey = survey;
+		this.saturation = saturation;
 		this.palette = palette;
 		this.left = left;
 		this.top = top;
@@ -92,9 +95,9 @@ public class InkMap {
 	}
 
 	public static void render(
-		final InkMap.Survey survey, final InkMap.Ink ink, final int[] palette, final double left, final double top, final double scale, final int width, final int height, final int[] out
+		final InkMap.Survey survey, final InkMap.Ink ink, final float saturation, final int[] palette, final double left, final double top, final double scale, final int width, final int height, final int[] out
 	) {
-		InkMap map = new InkMap(survey, palette, left, top, scale, width, height);
+		InkMap map = new InkMap(survey, saturation, palette, left, top, scale, width, height);
 		map.load();
 		map.project();
 		int[] canvas = new int[map.width * map.height];
@@ -558,12 +561,12 @@ public class InkMap {
 		return 0.9 + 0.06 * smooth(x * 0.8, y * 0.8, 61) + 0.04 * hash((int)Math.floor(x * 2.0), (int)Math.floor(y * 2.0), 67);
 	}
 
-	private static int compose(final int ink, final int tint, final float amount, final float washAmount) {
-		int line = lerp(ink, tint, SATURATION * 0.5F);
+	private int compose(final int ink, final int tint, final float amount, final float washAmount) {
 		float luminance = ((tint >> 16 & 255) * 0.299F + (tint >> 8 & 255) * 0.587F + (tint & 255) * 0.114F) / 255.0F;
-		int wash = lerp(lerp(SEPIA_DARK, SEPIA_LIGHT, 0.35F + 0.65F * luminance), tint, SATURATION);
-		float alpha = amount + washAmount * (1.0F - amount);
-		int color = lerp(wash, line, amount / alpha);
+		int wash = lerp(SEPIA_DARK, SEPIA_LIGHT, 0.35F + 0.65F * luminance);
+		float fill = washAmount + this.saturation;
+		float alpha = amount + fill * (1.0F - amount);
+		int color = lerp(lerp(wash, tint, this.saturation / fill), ink, amount / alpha);
 		return Math.round(alpha * 255.0F) << 24 | color;
 	}
 
